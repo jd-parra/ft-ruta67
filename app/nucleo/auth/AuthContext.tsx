@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { login as loginApi, registrar as registrarApi, type Credenciales, type DatosRegistro } from "@nucleo/api/authApi";
 import { setAuthToken, setOnUnauthorized } from "@nucleo/api/client";
+import { desconectarSocket } from "@nucleo/realtime/socket";
 import type { Sesion } from "@nucleo/types/auth";
+import { detenerTurnoSegundoPlano } from "@nucleo/ubicacion/turnoSegundoPlano";
 import { borrarSesion, guardarSesion, leerSesion } from "./tokenStorage";
 
 interface AuthValue {
@@ -18,10 +20,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [cargando, setCargando] = useState(true);
 
+  // También al recibir un 401. El socket se corta (contrato v3 §5) y el turno en segundo plano se apaga:
+  // si no, la tarea seguiría enviando la ubicación de una sesión cerrada.
   const logout = useCallback(async () => {
     setAuthToken(null);
     setSesion(null);
-    await borrarSesion();
+    desconectarSocket();
+    await Promise.all([borrarSesion(), detenerTurnoSegundoPlano()]);
   }, []);
 
   useEffect(() => {

@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { requireOptionalNativeModule } from "expo";
 import { enviarUbicacion } from "@nucleo/api/recolectorApi";
+import {
+  alReportar,
+  detenerTurnoSegundoPlano,
+  iniciarTurnoSegundoPlano,
+  turnoSegundoPlanoActivo,
+} from "@nucleo/ubicacion/turnoSegundoPlano";
 
 const INTERVALO_MS = 30_000;
 
@@ -9,10 +15,14 @@ const INTERVALO_MS = 30_000;
 const gpsDisponible = requireOptionalNativeModule("ExpoLocation") != null;
 const cargarLocation = (): typeof import("expo-location") => require("expo-location");
 
+/** "segundo_plano" = sigue enviando con el teléfono bloqueado; "primer_plano" = solo con la app abierta. */
+export type ModoTurno = "segundo_plano" | "primer_plano";
+
 interface Turno {
   /** false = hace falta un dev build nuevo. */
   disponible: boolean;
   enTurno: boolean;
+  modo: ModoTurno | null;
   activando: boolean;
   error: string | null;
   ultimoEnvio: Date | null;
@@ -22,20 +32,41 @@ interface Turno {
 const TurnoContext = createContext<Turno | null>(null);
 
 /**
- * «En turno» (contrato 6.3): mientras esté activo, POST /ubicaciones cada 30 s.
+ * «En turno» (contrato 6.3, v3 §7): mientras esté activo, POST /ubicaciones cada 30 s.
+ * Con permiso "todo el tiempo", lo envía la tarea de segundo plano (nucleo/ubicacion/turnoSegundoPlano),
+ * que sigue con el teléfono bloqueado y sobrevive a cerrar la app. Sin ese permiso, un intervalo
+ * mientras la app está abierta, como en el v2.
  * Vive por encima de las pestañas del recolector para no apagarse al cambiar de pantalla.
- * Fase 1: solo con la app abierta (sin ubicación en segundo plano).
  */
 export function TurnoProvider({ children }: { children: ReactNode }) {
-  const [enTurno, setEnTurno] = useState(false);
+  const [modo, setModo] = useState<ModoTurno | null>(null);
   const [activando, setActivando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ultimoEnvio, setUltimoEnvio] = useState<Date | null>(null);
+  const enTurno = modo !== null;
+
+  // Si el turno quedó activo en segundo plano (se cerró la app), la pantalla lo muestra encendido.
+  useEffect(() => {
+    void turnoSegundoPlanoActivo().then((activo) => activo && setModo("segundo_plano"));
+  }, []);
+
+  useEffect(
+    () =>
+      alReportar((r) => {
+        if ("error" in r) setError(r.error);
+        else {
+          setUltimoEnvio(r.enviadoEn);
+          setError(null);
+        }
+      }),
+    []
+  );
 
   const cambiar = useCallback(async (activar: boolean) => {
     setError(null);
     if (!activar) {
-      setEnTurno(false);
+      setModo(null);
+      await detenerTurnoSegundoPlano();
       return;
     }
     if (!gpsDisponible) {
@@ -44,18 +75,26 @@ export function TurnoProvider({ children }: { children: ReactNode }) {
     }
     setActivando(true);
     try {
-      const { granted } = await cargarLocation().requestForegroundPermissionsAsync();
-      if (granted) setEnTurno(true);
-      else setError("Sin permiso de ubicación. Actívalo en los ajustes del teléfono.");
-    } catch {
-      setError("No se pudo activar la ubicación.");
+      const r = await iniciarTurnoSegundoPlano();
+      if (r === "segundo_plano") setModo("segundo_plano");
+      else {
+        setModo("primer_plano");
+        setError("Sin permiso «Permitir todo el tiempo»: tu unidad sale del mapa si bloqueas el teléfono.");
+      }
+    } catch (e) {
+      setError(
+        (e as Error).message === "SIN_PERMISO"
+          ? "Sin permiso de ubicación. Actívalo en los ajustes del teléfono."
+          : "No se pudo activar la ubicación."
+      );
     } finally {
       setActivando(false);
     }
   }, []);
 
+  // Solo primer plano: el intervalo del v2.
   useEffect(() => {
-    if (!enTurno) return;
+    if (modo !== "primer_plano") return;
     const Location = cargarLocation();
     let cancelado = false;
 
@@ -66,7 +105,6 @@ export function TurnoProvider({ children }: { children: ReactNode }) {
         await enviarUbicacion(coords.latitude, coords.longitude);
         if (cancelado) return;
         setUltimoEnvio(new Date());
-        setError(null);
       } catch {
         if (!cancelado) setError("No se pudo enviar tu ubicación. Revisa el GPS y la conexión; se reintenta en 30 s.");
       }
@@ -78,10 +116,12 @@ export function TurnoProvider({ children }: { children: ReactNode }) {
       cancelado = true;
       clearInterval(id);
     };
-  }, [enTurno]);
+  }, [modo]);
 
   return (
-    <TurnoContext.Provider value={{ disponible: gpsDisponible, enTurno, activando, error, ultimoEnvio, cambiar: (a) => void cambiar(a) }}>
+    <TurnoContext.Provider
+      value={{ disponible: gpsDisponible, enTurno, modo, activando, error, ultimoEnvio, cambiar: (a) => void cambiar(a) }}
+    >
       {children}
     </TurnoContext.Provider>
   );
