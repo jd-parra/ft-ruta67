@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 import type { LocationObject } from "expo-location";
 import { setAuthToken } from "@nucleo/api/client";
+import { codigoDeError, mensajeDeError } from "@nucleo/api/errores";
 import { enviarUbicacion } from "@nucleo/api/recolectorApi";
 import { leerSesion } from "@nucleo/auth/tokenStorage";
 
@@ -24,14 +25,23 @@ const cargarLocation = (): typeof import("expo-location") => require("expo-locat
 const cargarTaskManager = (): typeof import("expo-task-manager") => require("expo-task-manager");
 
 let ultimoEnvio = 0;
-const oyentes = new Set<(r: { enviadoEn: Date } | { error: string }) => void>();
+
+/** `turnoTerminado`: el backend ya no tiene turno abierto para la unidad y el envío se detuvo. */
+export type ReporteTurno = { enviadoEn: Date } | { error: string } | { turnoTerminado: string };
+const oyentes = new Set<(r: ReporteTurno) => void>();
 
 /** Para que la pantalla muestre "último envío" y errores aunque el envío lo haga la tarea. */
-export function alReportar(fn: (r: { enviadoEn: Date } | { error: string }) => void): () => void {
+export function alReportar(fn: (r: ReporteTurno) => void): () => void {
   oyentes.add(fn);
   return () => void oyentes.delete(fn);
 }
-const avisar = (r: { enviadoEn: Date } | { error: string }) => oyentes.forEach((fn) => fn(r));
+const avisar = (r: ReporteTurno) => oyentes.forEach((fn) => fn(r));
+
+/**
+ * Contrato v3 §8.5: sin turno abierto, POST /ubicaciones responde 409 SIN_TURNO. Pasa si el backend
+ * cerró el turno a los 20 min sin señal, o si se terminó desde otro lado. Seguir enviando no sirve.
+ */
+export const esSinTurno = (e: unknown) => codigoDeError(e) === "SIN_TURNO";
 
 /** Se llama una vez al arrancar (index.ts), fuera de React: Android puede despertar la tarea sin la app abierta. */
 export function registrarTareaUbicacion() {
@@ -58,6 +68,11 @@ export function registrarTareaUbicacion() {
     } catch (e) {
       if ((e as { response?: { status?: number } }).response?.status === 401) {
         await detenerTurnoSegundoPlano();
+        return;
+      }
+      if (esSinTurno(e)) {
+        await detenerTurnoSegundoPlano();
+        avisar({ turnoTerminado: mensajeDeError(e, "Tu turno se cerró. Vuelve a empezarlo para aparecer en el mapa.") });
         return;
       }
       avisar({ error: "No se pudo enviar tu ubicación. Revisa la conexión; se reintenta en 30 s." });

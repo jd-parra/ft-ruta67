@@ -1,7 +1,7 @@
 # Análisis v3: de «Pagar» a «Mis tramos»
 
 Fecha: 2026-12-01 · Base: `main` en `d42e96c` · Sin cambios de código.
-**Actualizado el 2026-12-02 con `docs/CONTRATO_V3.md`:** ver **§5**, que manda sobre las estimaciones y los riesgos de §4. Las líneas citadas en §1-§3 son las de `d42e96c`; algunas cambiaron con el trabajo de §5.3.
+**Actualizado el 2026-12-02 con `docs/CONTRATO_V3.md`:** ver **§5**, que manda sobre las estimaciones y los riesgos de §4. **El contrato se reescribió el mismo día** (sin NFC ni saldo, entrada con Google, chofer con unidad fija): ver **§6**, que manda sobre §4 y §5. Las líneas citadas en §1-§3 son las de `d42e96c`; algunas cambiaron con el trabajo de §5.3.
 
 **Alcance.** Este repo solo trae la **app** (`app/`, Expo 57 + React Native 0.86, dev build). **No están** el panel web (`/panel-central`) ni el backend, aunque el README los nombra. `/mocks` y `/shared` tienen solo un README. El contrato v3 ya está en `docs/CONTRATO_V3.md`, y su §13 responde las preguntas de §4.3.
 
@@ -379,3 +379,80 @@ Tamaño: **S** para la navegación en sí. Las pantallas nuevas se estiman en §
 3. **Paradas provisionales:** ¿quién elige `despuesDeParadaId`? ¿Lo calcula el backend como la parada más cercana en el recorrido, o lo elige el chofer? Calcularlo en el backend le ahorra un paso al chofer.
 4. **Al cambiar de tramo en Inicio:** ¿`tramo:escuchar` para un tramo que ya se sigue es inofensivo? (La app no lo emite, pero conviene saberlo.)
 5. **Pago móvil:** ¿socket o push? Si es push, cambia el build y el backend (§8 del contrato).
+
+---
+
+## 6. Revisión con el contrato v3 reescrito (2026-12-02)
+
+El contrato se reescribió entero (`docs/CONTRATO_V3.md`). **Esta sección manda sobre §4 y §5** cuando no coinciden. Las líneas citadas son las del contrato.
+
+### 6.1 Chofer: unidad fija
+
+**La regla nueva:** el chofer **no elige ni cambia de unidad**. Trabaja siempre en la unidad fija que le asigna el admin de su línea, y lo único que puede cambiar es el **tramo** (y el sentido) ante un imprevisto (`CONTRATO_V3.md:17`, `:287`, `:543`, `:550`).
+
+- **Cambiar la unidad de un chofer** solo lo hace el admin de la línea, desde el panel (`PUT /admin/choferes/:id { unidadCodigo }`, `:327`). En la base es «un chofer, una unidad»: `unidades.chofer_id UNIQUE` (`:505`).
+- **La unidad llega con el usuario** (`Usuario.unidad`, `:78`) y con `GET /turno → { turno, unidad, permisos }` (`:289`). Un chofer sin unidad recibe `409 SIN_UNIDAD` (`:289`, `:452`).
+- **El turno es explícito:**
+  - `POST /turno { tramoCodigo, sentido }` lo empieza; el tramo tiene que ser de la línea de su unidad, si no `422 TRAMO_INVALIDO` (`:290`);
+  - `PUT /turno` cambia el tramo, el sentido, el estado o la salida (`:291`);
+  - `DELETE /turno` es «Fuera de servicio» y `DELETE /turno?finJornada=true` es «Terminé por hoy» (`:292-293`);
+  - `POST /ubicaciones` sin turno abierto responde `409 SIN_TURNO` (`:294`).
+- **El backend también cierra el turno** a los 20 min sin señal, si el admin le cambia la unidad a un chofer que está trabajando o si borra al chofer o la unidad. En todos los casos avisa con el evento `turno:cerrado { motivo: "sin_senal" | "unidad_reasignada" | "eliminado" }`, y si la app no recibió el aviso, `POST /ubicaciones` responde `SIN_TURNO` (`:178`, `:437`).
+- El glosario ya define el turno como «en **su unidad fija**, desde que lo empieza» (`:32`).
+
+**Qué cambia en la app:**
+
+| Antes (§5) | Ahora |
+|---|---|
+| «En turno» era un interruptor que solo mandaba la ubicación | **Empezar turno** = `POST /turno` con tramo y sentido, y recién ahí arranca el envío de ubicación. **Fuera de servicio** = `DELETE /turno`, y el envío se apaga |
+| No había pantalla para elegir la unidad, y ya no hace falta | La pantalla «Empezar turno» muestra la unidad **solo para leer** (número y placa, de `GET /turno`) y deja elegir el tramo de su línea y el sentido |
+| Sin unidad asignada: no estaba previsto | Con `SIN_UNIDAD`, pantalla de espera: «Todavía no tienes una unidad asignada. Pídesela al administrador de tu línea», con un botón para reintentar. No muestra «Empezar turno» |
+| Cambiar de tramo: no estaba | En turno: «Cambiar de tramo» e «Invertir sentido» con `PUT /turno`. El backend manda `unidad:estado` a las salas del tramo viejo y del nuevo (`:433`) |
+| El turno solo terminaba al apagar el interruptor | El backend cierra el turno a los 20 min sin señal (`:177`). La app tiene que darse cuenta y apagar el envío (hecho, ver abajo) |
+
+**Ya está hecho en esta rama:** el envío de ubicación se apaga cuando el backend cierra el turno, por las dos vías del contrato:
+- **`turno:cerrado` por socket:** `TurnoProvider` apaga «En turno», detiene la tarea de segundo plano y muestra el motivo en palabras («te asignaron otra unidad», «20 min sin señal»…) (`hooks/useTurno.tsx`, `MOTIVOS_CIERRE`).
+- **`409 SIN_TURNO` en `POST /ubicaciones`**, para cuando la app estaba cerrada o sin socket: la tarea se detiene sola y avisa a la pantalla (`nucleo/ubicacion/turnoSegundoPlano.ts`, `esSinTurno`; `codigoDeError` en `nucleo/api/errores.ts`).
+
+Antes, la notificación fija quedaba encendida enviando ubicaciones que el backend rechazaba.
+
+**Estimación del modo chofer:**
+
+| Pieza | Tamaño |
+|---|---|
+| Rol `chofer` en la navegación (hoy cae en «usa el panel web») + `GET /turno` al entrar + pantalla de `SIN_UNIDAD` | **S** |
+| Empezar turno (unidad de solo lectura + tramo + sentido) y En turno (cambiar tramo, invertir sentido, en parada «sale en 5·10·15 · sin hora» / en ruta, fuera de servicio, terminé por hoy con permiso) | **M** |
+| Atar el envío de ubicación al turno: arranca después de `POST /turno` y se apaga con `DELETE /turno` o `SIN_TURNO` | **S** (la tarea ya existe) |
+| Paradas provisionales y «hoy no paro aquí» | **S-M** (el pin ya existe) |
+| Pagos del chofer (`GET /turno/pagos`, confirmar o rechazar, `pago:reportado`) | **M** |
+| Editar el recorrido y las paradas fijas con `editarParadas` | **L** (sigue la propuesta de dejarlo para el panel) |
+
+Al no elegir unidad, el modo chofer queda **más simple** que en §5: no hay selector de unidades ni conflicto entre dos choferes por la misma buseta. El índice único de `turnos` (`:511`) lo impide igual del lado del backend.
+
+### 6.2 Otros cambios del contrato que mueven la estimación
+
+| Tema | Contrato | Efecto en la app | Tamaño |
+|---|---|---|---|
+| **Se va todo el v2 de pago** | Sin boletos, saldo, NFC, HCE, QR ni sincronización (`:3`, `:37-46`) | Hay que **borrar** `modules/pasaje-hce`, `nucleo/nfc`, `nucleo/hce`, `nucleo/boletos`, `nucleo/sync`, `nucleo/almacen`, `nucleo/qr`, la billetera, las pantallas Pagar (NFC), Recargar, Historial, Cobrar y CobrosHoy, más sus pruebas, el permiso NFC y `react-native-nfc-manager`/`expo-camera` de `app.json`. Los riesgos y tareas de NFC de §2 y §4 dejan de aplicar | **M** (mucho código, poco riesgo) + dev build |
+| **Entrar con Google** | `POST /auth/google { idToken }`; choferes y admins los da de alta su admin; queda pendiente un respaldo con teléfono y clave (`:220-228`) | Login nuevo con una librería nativa de Google Sign-In, client IDs de Android (SHA-1 del keystore de EAS) y web. Desaparece el registro con clave | **M** + dev build |
+| **Onboarding guiado** | El backend dice qué pasos faltan (`telefono` obligatorio, `ubicacion`, `tramos`, `categoria`) (`:230-255`) | Una pantalla por paso, en el orden que diga `GET /me/onboarding`. El pin sirve para `ubicacion` | **M** |
+| **Tramos guardados** | `TramoGuardado { lineaCodigo, tramoCodigo, orden }`; ya **no hay «principal»**: abre el primero (`:166-170`, `:274`) | `TramosProvider` más simple | **S** |
+| **Inicio** | Selector (guardados + «Todos los tramos») + mapa + «N en ruta» + Mapa/Cajas + autobús tocado resaltado con otro color + ⭐ (`:467-473`) | Casi lo mismo que Mis tramos. Nuevo: resaltar la unidad tocada (una clase CSS en `MapaUnidades`) | **M** |
+| **«¿A dónde vas?»** reemplaza a «¿Qué pasa por aquí?» | `GET /lugares/buscar` (paradas + Nominatim desde el backend) y `GET /destino` con `exactos`/`cercanos`, sentido, `bajarseEn` y unidades que todavía no pasaron (`:276-278`, `:340-380`) | Buscador + pin + resultados. La app no llama a Nominatim | **M** |
+| **Socket** | `unidad:ubicacion` trae placa, tramo, sentido, `hacia` y estado (`:433`); `tramo:recorridos` pasa a ser `tramo:actualizado` con el `Tramo` completo (`:435`); nuevos `tarifa:aviso`, `turno:cerrado` y `pago:rechazado`; emitir `tramo:escuchar` dos veces no duplica eventos (`:428`) | Una unidad nueva se pinta directo con `unidad:ubicacion`, sin pedir la lista otra vez | `useTramoEnVivo` sigue **M** |
+| **Precios** | `Tramo.precios` por categoría ya calculados (`:105`); pantalla Precios (`:475`) | La app deja de calcular tarifas. `nucleo/tarifas` se puede borrar o quedar solo para mostrar el aviso de aumento | **S** |
+| **Pago móvil** | Por unidad: `GET /unidades/:codigo/pago`, `POST /pagos`, `GET /me/pagos` (`:384-415`) | Pagar desde un autobús, copiar los datos, reportar la referencia, Mis pagos | **M** |
+| **Mapa** | Decisión: Leaflet + teselas de OpenStreetMap (`:346`, `:547`) | Ya es lo que usa la app. ⚠️ La política de uso de las teselas de OSM sigue sin admitir una app con tráfico real: el riesgo 1 de §5.4 sigue vigente aunque el contrato lo marque como decidido | — |
+
+### 6.3 Preguntas para el backend
+
+Respondidas en el contrato del 2026-12-02:
+- ✅ El glosario ya no dice «desde que la elige» (`:32`).
+- ✅ Si el admin le cambia la unidad a un chofer en turno, el backend cierra el turno y avisa con `turno:cerrado { motivo: "unidad_reasignada" }` (`:178`, `:437`).
+- ✅ El motivo del cierre llega en `turno:cerrado`; la app lo muestra en palabras.
+- ✅ `unidad:ubicacion` vuelve a traer `placa`, `hacia` y `estado` (`:433`).
+- ✅ Una parada provisional sin `despuesDeParadaId` la ubica el backend según el trazo (`:302`).
+
+Siguen abiertas:
+1. **Chofer sin cuenta de Google** (`:229`): mientras no se decida el respaldo con clave, ¿cómo entran los choferes del piloto?
+2. **`SIN_TURNO` sin motivo:** si la app estaba cerrada cuando se cerró el turno, solo recibe el `409`. ¿El `mensaje` del error puede decir el motivo, como `turno:cerrado`?

@@ -7,3 +7,8 @@ export function mensajeDeError(e: unknown, porDefecto = "Algo salió mal. Intén
   if (err.request && !err.response) return "Sin conexión con el servidor";
   return porDefecto;
 }
+
+/** `codigo` del error de la API ("SIN_TURNO", "SIN_UNIDAD"…), o null si no vino del backend. */
+export function codigoDeError(e: unknown): string | null {
+  return (e as { response?: { data?: ErrorApi } }).response?.data?.error?.codigo ?? null;
+}
