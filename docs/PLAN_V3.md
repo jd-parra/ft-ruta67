@@ -14,9 +14,9 @@ Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son s
 | Pieza | Dónde | Contrato |
 |---|---|---|
 | Ubicación en segundo plano del chofer: tarea de `expo-task-manager` con servicio en primer plano, cada 30 s | `nucleo/ubicacion/turnoSegundoPlano.ts`, `hooks/useTurno.tsx`, `index.ts:4-7`, `app.json:36-44` | §8.5, §13 (chofer 2) |
-| Apagar el envío cuando el backend cierra el turno: **`turno:cerrado`** por socket, con el motivo en palabras, y **`409 SIN_TURNO`** en `POST /ubicaciones` si el aviso no llegó | `hooks/useTurno.tsx` (`MOTIVOS_CIERRE`), `turnoSegundoPlano.ts` (`esSinTurno`), `nucleo/api/errores.ts` (`codigoDeError`) | §5.1 (`C:178`), §11 (`C:440`), §12 |
-| Socket: se desconecta al cerrar sesión, se arma de nuevo si cambia el token y vuelve a emitir `tramo:escuchar` al reconectar | `nucleo/realtime/socket.ts`, `nucleo/auth/AuthContext.tsx` | §11 (`C:432`) |
-| Leaflet dentro de la app (sin unpkg) | `componentes/organisms/mapa/leaflet.generado.ts`, `scripts/empaquetarLeaflet.ts` | §16 (`C:557`) |
+| Apagar el envío cuando el backend cierra el turno: **`turno:cerrado`** por socket, con el motivo en palabras, y **`409 SIN_TURNO`** en `POST /ubicaciones` si el aviso no llegó | `hooks/useTurno.tsx` (`MOTIVOS_CIERRE`), `turnoSegundoPlano.ts` (`esSinTurno`), `nucleo/api/errores.ts` (`codigoDeError`) | §5.1 (`C:178`), §11 (`C:441`), §12 |
+| Socket: se desconecta al cerrar sesión, se arma de nuevo si cambia el token y vuelve a emitir `tramo:escuchar` al reconectar | `nucleo/realtime/socket.ts`, `nucleo/auth/AuthContext.tsx` | §11 (`C:433`) |
+| Leaflet dentro de la app (sin unpkg) | `componentes/organisms/mapa/leaflet.generado.ts`, `scripts/empaquetarLeaflet.ts` | §16 (`C:558`) |
 | Mapa: pin que se puede arrastrar, paradas fijas, provisionales y suspendidas, ida y vuelta, color por tramo | `componentes/organisms/MapaUnidades.tsx`, `nucleo/mapa/recorridos.ts` (con pruebas) | §5, §13 |
 
 **Lo que falta del turno para el v3:** hoy «En turno» es un interruptor que solo manda la ubicación. En el v3 el envío arranca **después de `POST /turno`** y se apaga con `DELETE /turno` (§8.5). Eso va en la Etapa 4.
@@ -74,7 +74,7 @@ Nada de lo que sigue en el v3 depende de estas piezas.
 
 | Qué | Archivos | Se borra en | Por qué espera |
 |---|---|---|---|
-| Entrar con teléfono y clave | `pantallas/auth/LoginScreen.tsx`, `RegistroScreen.tsx`, `componentes/molecules/SelectorCategoria.tsx` (sirve para el paso `categoria` del onboarding), `nucleo/api/authApi.ts` | **Etapa 2** (Google) | Sin Google no hay cómo entrar. Además, el respaldo con clave para choferes sigue pendiente (`C:229`, `C:560`): si se aprueba, `LoginScreen` se queda solo para choferes |
+| Entrar con teléfono y clave | `pantallas/auth/LoginScreen.tsx`, `RegistroScreen.tsx`, `componentes/molecules/SelectorCategoria.tsx` (sirve para el paso `categoria` del onboarding), `nucleo/api/authApi.ts` | **Etapa 2** (Google) | Sin Google no hay cómo entrar. Además, el respaldo con clave para choferes sigue pendiente (`C:229`, `C:561`): si se aprueba, `LoginScreen` se queda solo para choferes |
 | Paquete del recolector y su SQLite | `nucleo/almacen/paquete.ts`, tabla `paquete` (`nucleo/db/index.ts:19`), `nucleo/db/index.ts` entero, `nucleo/mocks/paquete.ts`, `obtenerPaquete` y `cobrosDelDia` en `nucleo/api/recolectorApi.ts:11`, `:22` | **Etapa 4** (`GET /turno`) | Hoy el mapa del recolector saca su unidad y su línea del paquete (`pantallas/comunes/MapaScreen.tsx:15`, `:42`) |
 | `enviarUbicacion` | `nucleo/api/recolectorApi.ts:28` | **Etapa 4** | Vive junto al paquete. Se mueve a `nucleo/api/choferApi.ts` antes de borrar el archivo |
 | Mi línea y el cálculo de tarifas en la app | `pantallas/recolector/MiLineaScreen.tsx`, `nucleo/tarifas/` (`calcularMonto.ts`, `elegirTramo.ts`, `zonaHoraria.ts`), `componentes/molecules/FilaTramo.tsx` | **Etapa 4** (Mi línea) y **Etapa 3** (tarifas) | El v3 manda los precios ya calculados (`Tramo.precios`, `C:105`). `FilaTramo` se puede reusar en la pantalla Precios (Etapa 3) antes de decidir si se borra |
@@ -122,7 +122,7 @@ Con el client ID web en `.env` y el de Android registrado (no va en la app: Goog
 
 ## 3. Etapas en orden
 
-Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede hacer y probar primero con mocks, y después se conecta a la API real cuando el backend entrega ese paso. «Con mocks» significa `EXPO_PUBLIC_USE_MOCKS=true` y los mocks de §4.
+Las etapas siguen el orden del backend (§15, `C:526-536`). Cada una se puede hacer y probar primero con mocks, y después se conecta a la API real cuando el backend entrega ese paso. «Con mocks» significa `EXPO_PUBLIC_USE_MOCKS=true` y los mocks de §4.
 
 | # | Etapa | Paso del backend (§15) | Con mocks | Tamaño |
 |---|---|---|---|---|
@@ -155,7 +155,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ### Etapa 2: Entrar con Google y onboarding · M · con mocks (Google simulado)
 
-**Pantallas (§13 pasajero 1-2, `C:471-472`):**
+**Pantallas (§13 pasajero 1-2, `C:472-473`):**
 - **Entrar:** un botón «Continuar con Google». En modo mocks, el botón abre un selector de usuarios de prueba (pasajero nuevo, pasajero con onboarding completo, chofer, chofer sin unidad), así no hace falta el build nativo para avanzar.
 - **Onboarding paso a paso (§7.2, `C:231-258`):** una pantalla por paso, en el orden que manda el backend:
   - `telefono`, obligatorio;
@@ -182,7 +182,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ### Etapa 3: Líneas, precios e Inicio · L · con mocks
 
-**Pantallas (§13 pasajero 3 y 5, `C:473-481`):**
+**Pantallas (§13 pasajero 3 y 5, `C:474-482`):**
 - **Inicio = mapa interactivo de tramos:**
   - un selector arriba: por ahora «Todos los tramos», agrupados por línea y con su precio; los guardados llegan en la Etapa 5;
   - el mapa con el recorrido (ida y vuelta si son distintas), las paradas (las provisionales en otro estilo, ya hecho) y «N en ruta»;
@@ -196,7 +196,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 **Endpoints y eventos:**
 - `GET /lineas` (§8.2), `GET /publico/tarifas`, `GET /lineas/:l/tramos/:t/en-vivo`, `GET /mapa/unidades?tramos=`;
-- socket: `tramo:escuchar`/`tramo:dejar`, `unidad:ubicacion`, `unidad:estado`, `tramo:actualizado`, `tarifa:aviso` (§11, `C:428-444`).
+- socket: `tramo:escuchar`/`tramo:dejar`, `unidad:ubicacion`, `unidad:estado`, `tramo:actualizado`, `tarifa:aviso` (§11, `C:429-445`).
 
 **Mocks o API:** con mocks y el simulador de la Etapa 1. La API real llega con los pasos 3 y 4 del backend.
 
@@ -210,7 +210,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ### Etapa 4: Chofer: turno y paradas provisionales · M-L · con mocks
 
-**Pantallas (§13 chofer 1-3, `C:486-488`):**
+**Pantallas (§13 chofer 1-3, `C:487-489`):**
 - **Al entrar:** `GET /turno`.
   - Con `409 SIN_UNIDAD`: pantalla de espera «Todavía no tienes una unidad asignada. Pídesela al administrador de tu línea», con un botón de reintentar.
   - Con un turno abierto: va directo a En turno.
@@ -261,7 +261,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ### Etapa 6: ¿A dónde vas? · M · con mocks
 
-**Pantalla (§13 pasajero 4, `C:480`; §9):**
+**Pantalla (§13 pasajero 4, `C:481`; §9):**
 - Buscador de direcciones (`GET /lugares/buscar`) o pin en el mapa, con «desde mi ubicación» opcional.
 - Los resultados se muestran en `exactos` o, si no hay, en `cercanos`. Cada uno con línea, tramo, «hacia …», dónde bajarse (`bajarseEn`), la distancia a pie, el precio y las unidades que todavía no pasaron.
 - Cada resultado abre el tramo en Inicio o se guarda.
@@ -291,7 +291,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 - `GET /turno/pagos`, `PUT /pagos/:id`;
 - `pago:reportado`, `pago:confirmado`, `pago:rechazado`.
 
-**Mocks o API:** la pantalla se puede armar con mocks del contrato actual, pero **conviene esperar a que se cierre §10 con Juan** (`C:421-424`, `C:561`) para no rehacerla.
+**Mocks o API:** la pantalla se puede armar con mocks del contrato actual, pero **conviene esperar a que se cierre §10 con Juan** (`C:421-425`, `C:562`) para no rehacerla.
 
 **Terminada cuando:**
 - Con el backend real, un pasajero reporta un pago, al chofer de esa unidad le llega y lo confirma, y el pasajero ve «confirmado».
@@ -300,7 +300,7 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ### Etapa 8: Teselas de producción y prueba de campo · S + prueba
 
-- Cambiar la URL de las teselas en `MapaUnidades.tsx` (`L.tileLayer`) al proveedor que elija el equipo (§16, `C:559`, ver §5).
+- Cambiar la URL de las teselas en `MapaUnidades.tsx` (`L.tileLayer`) al proveedor que elija el equipo (§16, `C:560`, ver §5).
 - Hacer el build de producción y una prueba de campo en Mérida con 2 o 3 choferes:
   - el segundo plano en distintas marcas de teléfono, con ahorro de batería;
   - la señal en los recorridos suburbanos;
@@ -312,9 +312,9 @@ Las etapas siguen el orden del backend (§15, `C:525-535`). Cada una se puede ha
 
 ## 4. Mocks
 
-**Cómo trabajo mientras tanto:** escribo yo los mocks en `nucleo/mocks/`, con la **forma exacta del contrato** (§5, §7-§11) y los tipos de la Etapa 1, así el compilador avisa si no coinciden. Cuando el backend publique los suyos en `/mocks` (§15 paso 9, `C:535`), la propuesta es que la app **importe esos JSON directamente**: hay que agregar `../mocks` a `watchFolders` en `metro.config.js`, como ya se hace con `../shared`. Así hay una sola fuente y no se separan.
+**Cómo trabajo mientras tanto:** escribo yo los mocks en `nucleo/mocks/`, con la **forma exacta del contrato** (§5, §7-§11) y los tipos de la Etapa 1, así el compilador avisa si no coinciden. Cuando el backend publique los suyos en `/mocks` (§15 paso 9, `C:536`), la propuesta es que la app **importe esos JSON directamente**: hay que agregar `../mocks` a `watchFolders` en `metro.config.js`, como ya se hace con `../shared`. Así hay una sola fuente y no se separan.
 
-**Formato de `/mocks` (acordado en el contrato, `C:537`):** un archivo por respuesta, con el método y la ruta en el nombre, más una variante por cada error. Por ejemplo `GET_turno.json`, `GET_turno.409_SIN_UNIDAD.json`, `GET_lineas_1_tramos_1_en-vivo.json`. Los eventos del socket van en `mocks/socket/` (`unidad-ubicacion.json`). Los míos en `nucleo/mocks/` siguen los mismos nombres, para que reemplazarlos sea directo.
+**Formato de `/mocks` (acordado en el contrato, `C:538`):** un archivo por respuesta, con el método y la ruta en el nombre, más una variante por cada error. Por ejemplo `GET_turno.json`, `GET_turno.409_SIN_UNIDAD.json`, `GET_lineas_1_tramos_1_en-vivo.json`. Los eventos del socket van en `mocks/socket/` (`unidad-ubicacion.json`). Los míos en `nucleo/mocks/` siguen los mismos nombres, para que reemplazarlos sea directo.
 
 **Qué hace falta, en orden (sigue las etapas):**
 
@@ -339,11 +339,11 @@ Todos los errores con la forma de §4: `{ "error": { "codigo", "mensaje" } }`. L
 | Qué | De quién | Bloquea | Mientras tanto |
 |---|---|---|---|
 | **Credenciales de Google**: pantalla de consentimiento, client ID de Android con la SHA-1 del keystore de EAS y client ID web (§2) | Equipo (dueño del proyecto de Google Cloud) y acceso a la cuenta de Expo `josedev2004s-team` para sacar la SHA-1 | El dev build único y la entrada real (Etapa 2) | Google simulado en modo mocks |
-| **Respaldo con teléfono y clave** para choferes sin cuenta de Google (`C:229`, `C:560`) | Equipo | Si se borra `LoginScreen` (1.B) | Se mantiene hasta que se decida |
-| **Pago móvil** (§10, `C:421-424`, `C:561`) | Juan | La Etapa 7 | Se deja para el final. Las etapas 1-6 no dependen de él |
-| **Proveedor de teselas para producción** (§16, `C:559`) | Equipo, antes del piloto | La Etapa 8 (no bloquea nada antes) | `tile.openstreetmap.org` solo en desarrollo. El contrato recomienda servir nosotros el mapa de Mérida (Protomaps en nuestro servidor o un CDN) o el plan gratuito de MapTiler. En la app es cambiar una URL; con MapTiler, además, su clave en `.env` |
-| **Transición del backend** (`C:539`) | Backend | Nada | ✅ Resuelto: el v3 del backend va en su propia rama, y `main` y el servidor desplegado siguen en v2 hasta que la app también esté en v3. La app trabaja con mocks en las etapas 1-6 |
-| **Push para el aviso de pago** (`C:419`) | Juan y equipo | Que el chofer se entere de un pago con la pantalla bloqueada (Etapa 7) | `GET /turno/pagos` al abrir Pagos garantiza que no se pierde ninguno. Si se decide push, hace falta Firebase (§2) |
+| **Respaldo con teléfono y clave** para choferes sin cuenta de Google (`C:229`, `C:561`) | Equipo | Si se borra `LoginScreen` (1.B) | Se mantiene hasta que se decida |
+| **Pago móvil** (§10, `C:421-425`, `C:562`) | Juan | La Etapa 7 | Se deja para el final. Las etapas 1-6 no dependen de él |
+| **Proveedor de teselas para producción** (§16, `C:560`) | Equipo, antes del piloto | La Etapa 8 (no bloquea nada antes) | `tile.openstreetmap.org` solo en desarrollo. El contrato recomienda servir nosotros el mapa de Mérida (Protomaps en nuestro servidor o un CDN) o el plan gratuito de MapTiler. En la app es cambiar una URL; con MapTiler, además, su clave en `.env` |
+| **Transición del backend** (`C:540`) | Backend | Nada | ✅ Resuelto: el v3 del backend va en su propia rama, y `main` y el servidor desplegado siguen en v2 hasta que la app también esté en v3. La app trabaja con mocks en las etapas 1-6 |
+| **Push para el aviso de pago** (`C:419`, `C:424`) | Juan y equipo | Que el chofer se entere de un pago con la pantalla bloqueada (Etapa 7) | `GET /turno/pagos` al abrir Pagos garantiza que no se pierde ninguno. Si se decide push, hace falta Firebase (§2) |
 | **Mocks del backend en `/mocks`** (§15 paso 9) | Backend | Nada: escribo los míos mientras tanto (§4) | Mocks en `nucleo/mocks/` |
 | **Prueba en teléfonos reales** (segundo plano, batería, señal) | Equipo: 2 o 3 choferes con teléfonos distintos | El cierre de las etapas 4 y 8 | — |
 
@@ -355,13 +355,11 @@ Todos los errores con la forma de §4: `{ "error": { "codigo", "mensaje" } }`. L
 
 | Pregunta | Respuesta del contrato |
 |---|---|
-| Transición: ¿qué pasa con la app instalada cuando el backend borre la billetera? | El v3 del backend va en su propia rama; `main` y el servidor desplegado siguen en v2 hasta que la app esté en v3. La app usa mocks mientras tanto (`C:539`) |
+| Transición: ¿qué pasa con la app instalada cuando el backend borre la billetera? | El v3 del backend va en su propia rama; `main` y el servidor desplegado siguen en v2 hasta que la app esté en v3. La app usa mocks mientras tanto (`C:540`) |
 | Audiencia del token de Google | El `aud` se valida contra el client ID web (`GOOGLE_CLIENT_ID_WEB`); el de Android solo aparece en `azp` (`C:225`) |
 | `SIN_TURNO` sin motivo | Trae el motivo en `mensaje` y en `detalle.motivo`, con los mismos valores de `turno:cerrado` (`C:178`) |
 | Monto del pago | El backend lo recalcula; si no coincide, `422 MONTO_INVALIDO` con el monto correcto en `detalle.monto` (`C:391`) |
 | Aviso de pago con la app en segundo plano | La pantalla Pagos pide `GET /turno/pagos` cada vez que se abre; el push se decide con Juan, y se recomienda meter `expo-notifications` en este dev build (`C:419`) |
-| Formato de `/mocks` | Aceptado tal cual, con `mocks/socket/` para los eventos (`C:537`) |
+| Formato de `/mocks` | Aceptado tal cual, con `mocks/socket/` para los eventos (`C:538`) |
 
-**Dos detalles menores del contrato** (no bloquean nada):
-- El aviso de pago dice que el push «se decide con Juan (abajo)» (`C:419`), pero la lista «Pendiente con Juan» (`C:421-424`) no lo incluye. Conviene agregarlo ahí para que no se olvide.
-- La decisión del mapa (`C:557`) ya no menciona OpenStreetMap; las teselas siguen como pendiente aparte (`C:559`). Está bien así, solo hay que tenerlo presente al cerrar la Etapa 8.
+Los dos detalles menores que señalaba este plan también se corrigieron: el push ya está en «Pendiente con Juan» (`C:424`) y la decisión del mapa vuelve a decir Leaflet con OpenStreetMap (`C:558`).
