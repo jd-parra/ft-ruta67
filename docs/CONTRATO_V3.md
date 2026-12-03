@@ -1,446 +1,546 @@
-# Pasaje: contrato v3 (propuesta)
+# Pasaje: contrato v3
 
-> **Estado: borrador para discutir con Juan y Andy.** Mientras no se apruebe, sigue valiendo `CONTRATO.md` (v2).
-> Este documento solo trae **lo que cambia o se agrega**. Todo lo que no aparece aquí sigue igual que en el v2: convenciones (§4), dinero en céntimos, errores, tabuladores, boletos firmados, NFC y paleta.
+> **Estado: borrador para revisar con el equipo.** Reemplaza por completo a `CONTRATO.md` (v2): los boletos firmados, el saldo y el cobro por NFC/QR desaparecen. Las tarifas por gaceta se quedan igual.
+> Ciudad piloto: Mérida, Venezuela.
 
 ---
 
-## 1. Qué cambia en la visión
+## 1. Qué es
 
-| | v2 | v3 |
+Una app para saber **qué autobuses pasan, por dónde, cuánto cuestan y cuántos van en camino ahora**, y para pagar el pasaje por **pago móvil** directo al autobús.
+
+Tres usuarios, tres caras:
+
+| Quién | Dónde | Qué hace |
 |---|---|---|
-| Lo principal de la app | Pagar acercando el teléfono (NFC) | **Mis tramos**: los tramos que tomas siempre y qué unidades están en camino, cuáles están en la parada y si no hay ninguna |
-| Pantalla al entrar | Pagar | **Inicio = tu tramo principal**, con sus unidades en cajas o en el mapa, y acceso rápido a tus otros tramos y a cualquier tramo de la red |
-| Buscar | — | **"¿Qué pasa por aquí?"**: marcas en el mapa a dónde quieres ir y ves los tramos y unidades que pasan por ese punto (§6) |
-| Pago | Boletos firmados por NFC/QR | **Pago móvil al autobús**: la app muestra los datos de pago de la unidad, el pasajero paga y el chofer o el recolector recibe el aviso (§8, **se define con Juan**). NFC y boletos quedan como método secundario |
-| Registro | Nombre, teléfono, clave y categoría | Lo mismo, más **onboarding**: correo, tu ubicación en el mapa y los tramos que sueles tomar |
-| Quién maneja la unidad | Solo el `recolector` | `chofer` y/o `recolector`. Cualquiera de los dos reporta la ubicación, el estado, la hora de salida y las paradas provisionales |
+| **Pasajero** | App móvil | Ve las rutas de los transportes y sus precios, cuántos autobuses hay en ruta y dónde van en un mapa interactivo. Guarda sus tramos para tenerlos a la mano. Busca qué autobuses lo llevan a una dirección. Paga por pago móvil |
+| **Chofer** (el que maneja o el que cobra) | App móvil, modo chofer | Elige la unidad en la que va y el tramo que hará, cambia de tramo, se pone fuera de servicio, pone paradas provisionales y valida los pagos móviles que le llegan. Con permiso: "terminé por hoy" y editar paradas |
+| **Administrador de línea** | Panel web | Ajusta sus líneas y tramos (recorrido y paradas), los precios, las unidades y en qué línea está cada una, y sus choferes y sus permisos |
 
-**La idea para el pasajero:** como una app de fútbol en la que sigues a tus equipos, aquí sigues tus tramos. Un tramo es el **principal** (el que abre al entrar) y los demás quedan a un toque. Cada tramo muestra sus unidades: 🟢 en camino, 🟡 en la parada (sale en 10 min, o "sin hora"), 🌙 ya terminó por hoy, ⚫ ninguna en servicio. También se puede abrir cualquier otro tramo de la red, o buscar qué pasa por un punto del mapa.
-
-**Por ahora no hay "tiempo de llegada" ni "mi parada"** (§11, pendientes). El pasajero ve qué unidades de su tramo están en camino y dónde van en el mapa, y con eso juzga él mismo.
+Además existe la **central** (los dueños de la plataforma): da de alta las líneas y a sus administradores, y carga el tabulador de la gaceta.
 
 ---
 
-## 1.1 Glosario: línea, tramo, sentido y unidad
+## 2. Glosario
 
-| Término | Qué es | Ejemplo (semilla) |
+| Término | Qué es | Ejemplo |
 |---|---|---|
-| **Línea** | La ruta como servicio: el nombre que todos conocen, la cooperativa que la trabaja y si es urbana o suburbana. **Las unidades pertenecen a una línea.** | "Mérida – Ejido" (suburbana) |
-| **Tramo** | Un recorrido concreto dentro de la línea, de un punto a otro, con sus **km** (de ahí sale la tarifa), su trazo y sus paradas. Una línea tiene uno o varios tramos. | Dentro de "Mérida – Ejido": "Centro – Ejido" (9 km) y "Centro – La Parroquia" (6 km) |
-| **Sentido** | La dirección en que la unidad hace el tramo: **ida** (del primer nombre al segundo) o **vuelta**. Lo define la central al dibujar el tramo y lo dice el chofer en su turno. **El pasajero no elige sentido**: ve todas las unidades de su tramo y cada una dice hacia dónde va. | Ida: Centro → Ejido · Vuelta: Ejido → Centro |
-| **Unidad** | Un autobús concreto (placa y código). Está asignada a una línea y tiene un tramo habitual, pero en cada viaje dice qué tramo está haciendo y hacia dónde va. | Unidad 102, placa AC456EF |
-
-El pasajero **sigue tramos** porque es lo que realmente toma: "Centro – La Parroquia" no le sirve a quien va hasta Ejido, aunque sea de la misma línea. Una línea con un solo tramo (por ejemplo, "San Benito") se ve igual que si fueran lo mismo.
-
----
-
-## 2. Roles y permisos
-
-| Rol | Cambio |
-|---|---|
-| `pasajero` | Sigue tramos, ve sus unidades en vivo, busca qué pasa por un punto, paga por pago móvil |
-| `chofer` | **Nuevo.** Va asignado a una unidad. Reporta ubicación, estado, sentido y hora de salida, y recibe los avisos de pago |
-| `recolector` | Igual que el chofer, más el cobro por NFC del v2 |
-| `central` | Define líneas, tramos, recorridos y paradas. Puede fijar el estado y la salida de cualquier unidad. Da permisos a choferes y recolectores. Define los datos de pago móvil |
-
-Una unidad puede tener chofer, recolector o los dos. A los choferes también los crea la central (igual que a los recolectores en el v2 §19).
-
-**Permisos que da la central** a cada chofer o recolector (por defecto, todos apagados):
-
-| Permiso | Qué deja hacer |
-|---|---|
-| `cerrarJornada` | Marcar su unidad como "terminó por hoy" (§3, estado `fin_de_jornada`) |
-| `editarParadas` | Editar el recorrido y las paradas **fijas** de los tramos de su línea |
-
-Las **paradas provisionales** (§4.3) las puede poner cualquier chofer o recolector en turno, sin permiso, porque son por un imprevisto y se vencen solas.
+| **Línea** | La ruta como servicio: el nombre que todos conocen y la cooperativa que la trabaja. Es **urbana** o **suburbana**. **Las unidades pertenecen a una línea.** | "Mérida – Ejido" (suburbana) |
+| **Tramo** | Un recorrido concreto dentro de la línea, de un punto a otro, con sus **km** (de ahí sale el precio), su trazo en el mapa y sus paradas. Una línea tiene uno o varios tramos. Es lo que el pasajero toma y guarda. | "Centro – Ejido" (9 km) y "Centro – La Parroquia" (6 km), los dos de "Mérida – Ejido" |
+| **Sentido** | La dirección en que se hace un tramo: **ida** o **vuelta**. La vuelta puede ser el mismo camino al revés o uno distinto (§5.2). El pasajero no elige sentido: cada unidad dice hacia dónde va. | Ida: Centro → Ejido · Vuelta: Ejido → Centro |
+| **Unidad** | Un autobús (buseta) concreto, con placa y número. Pertenece a una línea. | Unidad 102, placa AC456EF |
+| **Turno** | El rato en que un chofer trabaja en una unidad, desde que la elige hasta que se pone fuera de servicio. | |
+| **En ruta** | Una unidad con un chofer en turno que reporta su ubicación. | |
 
 ---
 
-## 3. Modelos nuevos o cambiados
+## 3. Qué se va y qué se queda del v2
+
+| Se va | Se queda (con cambios) |
+|---|---|
+| Boletos firmados, `shared/boleto.js`, `shared/protocolo.js`, llaves Ed25519 | Usuarios, roles y JWT propio (ahora se entra con Google) |
+| NFC, HCE, QR, `/sync/cobros`, `/sync/recibos`, doble gasto, conflictos | **Tarifas por gaceta**: tabulador, `shared/tarifa.js`, feriados, descuentos y precio manual |
+| Billetera, recargas, movimientos, reservas, `tarifaMaximaRed` | Líneas, tramos, trazo y paradas |
+| `/recolector/paquete`, revocados, frecuentes | Unidades y su ubicación en vivo (`POST /ubicaciones`, `unidad:ubicacion`) |
+| Verificación de categoría por la central | Socket.IO, convenciones de la API y formato de errores |
+| Rol `recolector` (pasa a ser `chofer`) | Paleta morada |
+
+La rama `fix/boletos-aumento-pasaje` queda sin efecto.
+
+---
+
+## 4. Convenciones (iguales al v2)
+
+- Base URL: `/api/v1`. JSON, `camelCase`, fechas ISO 8601 **UTC**, IDs UUID v4.
+- **Dinero siempre en céntimos, entero.** `20000` = 200,00 Bs.
+- Auth: `Authorization: Bearer <jwt>` en todo excepto `/auth/*` y `/publico/*`.
+- Error: siempre `{ "error": { "codigo", "mensaje", "detalle?" } }`. `mensaje` se muestra tal cual al usuario.
+
+---
+
+## 5. Modelos
 
 ```ts
-type Rol = "pasajero" | "chofer" | "recolector" | "central";
+type Rol = "pasajero" | "chofer" | "admin_linea" | "central";
+type Categoria = "general" | "estudiante" | "exonerado";   // exonerado = adulto mayor o persona con discapacidad
 type Sentido = "ida" | "vuelta";
 
 interface Usuario {
-  // ...lo del v2
-  correo: string | null;               // nuevo, opcional, único
-  ubicacion: { lat: number; lng: number } | null;  // el punto que marcó en el onboarding, redondeado a 3 decimales (~100 m)
-  onboardingCompleto: boolean;         // true si sigue al menos 1 tramo o si omitió el onboarding
-  permisos?: {                         // solo chofer y recolector
-    cerrarJornada: boolean;
-    editarParadas: boolean;
-  };
+  id: string;
+  nombre: string;
+  correo: string | null;           // de Google
+  fotoUrl: string | null;          // de Google
+  telefono: string | null;         // 11 dígitos, empieza por 04; sin verificar
+  rol: Rol;
+  categoria: Categoria;            // la declara el pasajero; el chofer la ve al validar un pago
+  ubicacion: { lat: number; lng: number } | null;  // redondeada a 3 decimales (~100 m)
+  lineas: number[];                // códigos de línea: las que administra (admin_linea) o en las que trabaja (chofer)
+  permisos?: Permisos;             // solo chofer (§8.5)
+  onboarding?: Onboarding;         // solo pasajero (§7.2)
+  creadoEn: string;
 }
 
-// ---- Línea: color para el mapa ----
+interface Permisos {
+  cerrarJornada: boolean;          // puede marcar "terminé por hoy"
+  editarParadas: boolean;          // puede editar el recorrido y las paradas fijas de los tramos de sus líneas
+}
+
 interface Linea {
-  // ...lo del v2
-  color: string;                       // "#6D28D9"; lo elige la central, la semilla trae uno por línea
+  id: string;
+  codigo: number;                  // 1–65535
+  nombre: string;
+  tipo: "urbana" | "suburbana";    // decide cómo se calcula el precio (§6)
+  color: string;                   // "#6D28D9", para el mapa
+  tramos: Tramo[];
 }
 
-// ---- Tramo con ida y vuelta (§3.1) ----
 interface Tramo {
-  // ...lo del v2 (id, codigo, nombre, km, tarifaCompleta, tarifaManual, frecuencia)
-  vueltaIgualIda: boolean;             // true = la vuelta usa el mismo camino al revés
-  recorridos: {
-    ida: Recorrido;
-    vuelta: Recorrido;                 // si vueltaIgualIda, el backend la arma invirtiendo la ida
-  };
-  color: string;                       // por defecto el de su línea; la central lo puede cambiar
-  // `trazo` y `paradas` del v2 pasan a vivir dentro de cada recorrido.
-  // Compatibilidad (§13): mientras la app vieja siga en uso, los endpoints del v2
-  // (`/lineas`, `/recolector/paquete`) también mandan `trazo` y `paradas` = los de la ida.
+  id: string;
+  codigo: number;                  // único dentro de la línea
+  nombre: string;                  // "Centro – Ejido"
+  km: number;
+  tarifaManual: number | null;     // céntimos; si existe, gana sobre la gaceta (§6)
+  tarifaCompleta: number;          // céntimos, la que se aplica hoy (gaceta o manual)
+  precios: Record<Categoria, number>;  // lo que paga cada categoría ahora mismo (con recargo si es domingo o feriado)
+  color: string;                   // por defecto el de la línea
+  vueltaIgualIda: boolean;
+  recorridos: { ida: Recorrido; vuelta: Recorrido };
 }
 
 interface Recorrido {
   sentido: Sentido;
-  desde: string;                       // "Centro"
-  hasta: string;                       // "Ejido": la app lo muestra como "hacia Ejido"
-  trazo: [number, number][] | null;    // [lat, lng] en orden de este sentido
-  paradas: Parada[];                   // en orden de este sentido
+  desde: string;                   // "Centro"
+  hasta: string;                   // "Ejido": la app lo muestra como "hacia Ejido"
+  trazo: [number, number][] | null;  // [lat, lng] en orden de este sentido
+  paradas: Parada[];               // en orden de este sentido, fijas y provisionales vigentes
 }
 
-// ---- Paradas ----
-// En el v2 eran un JSON dentro del tramo, sin id. Pasan a tener id estable para poder
-// suspenderlas, meter provisionales entre dos y, más adelante, elegir "mi parada".
 interface Parada {
   id: string;
   sentido: Sentido;
-  orden: number;                       // posición en el recorrido de ese sentido
+  orden: number;
   nombre: string;
   lat: number;
   lng: number;
   tipo: "fija" | "provisional";
-  suspendida?: {                       // solo fijas: hoy no se para aquí (accidente, obra…)
-    motivo: string;
-    hasta: string;                     // ISO
-  } | null;
-  provisional?: {                      // solo provisionales
-    motivo: string;                    // "Accidente en la Av. Las Américas"
-    hasta: string;                     // ISO; se vence sola
-    creadaPor: "chofer" | "recolector" | "central";
+  suspendida: { motivo: string; hasta: string } | null;   // solo fijas: hoy no se para aquí
+  provisional: {                                         // solo provisionales
+    motivo: string;                // "Accidente en la Av. Las Américas"
+    hasta: string;                 // se vence sola
+    creadaPor: "chofer" | "admin_linea" | "central";
   } | null;
 }
 
-// ---- Tramos seguidos ("mis equipos") ----
-interface TramoSeguido {
+interface Unidad {
   id: string;
+  codigo: number;                  // número visible en la buseta
+  placa: string;
   lineaCodigo: number;
-  lineaNombre: string;
-  tramoCodigo: number;
-  tramoNombre: string;
-  principal: boolean;                  // exactamente uno es principal
-  orden: number;                       // orden en el selector de Inicio
 }
 
-// ---- Estado de servicio de la unidad ----
-type EstadoServicio =
-  | "fuera_de_servicio"                // por ahora no está (o el sistema la apagó por no reportar)
-  | "en_parada"                        // en la parada inicial, esperando para salir
-  | "en_ruta"                          // haciendo el recorrido
-  | "fin_de_jornada";                  // ya no sale más hoy (requiere permiso cerrarJornada)
+type EstadoServicio = "en_parada" | "en_ruta" | "fuera_de_servicio" | "fin_de_jornada";
 
-interface EstadoUnidad {
+interface UnidadEnVivo {
   unidadCodigo: number;
   placa: string;
   lineaCodigo: number;
-  tramoHabitualCodigo: number;         // el tramo que hace normalmente; la central lo asigna
+  tramoCodigo: number | null;
+  sentido: Sentido | null;
+  hacia: string | null;            // `hasta` del recorrido de su sentido
   estado: EstadoServicio;
-  tramoCodigo: number | null;          // qué tramo está haciendo ahora (si no se dice, el habitual)
-  sentido: Sentido | null;             // lo dice el chofer; null = no lo indicó
-  hacia: string | null;                // `hasta` del recorrido de ese sentido, listo para mostrar
-  salida: {                            // solo con estado "en_parada"
-    estimadaEn: string | null;         // ISO; null = sin hora definida
-    fijadaPor: "chofer" | "recolector" | "central";
-  } | null;
-  ubicacion: { lat: number; lng: number; actualizadoEn: string } | null;  // null si lleva > 5 min sin reportar (la app muestra "sin señal")
-  actualizadoEn: string;
-}
-
-interface ResumenTramo {
-  enRuta: number;
-  enParada: number;
-  proximaSalida: string | null;        // ISO de la salida más próxima en la parada
-  sinServicio: boolean;                // true = ninguna unidad en ruta ni en parada
+  salidaEstimadaEn: string | null; // solo en_parada; null = sin hora definida
+  finJornadaHasta: string | null;  // solo fin_de_jornada
+  chofer: { nombre: string } | null;
+  ubicacion: { lat: number; lng: number; actualizadoEn: string } | null;  // null = sin señal hace > 5 min
 }
 
 interface TramoEnVivo {
-  linea: { codigo: number; nombre: string; tipo: "urbana" | "suburbana" };
-  tramo: Tramo;                        // los dos recorridos, con paradas fijas y provisionales vigentes
-  resumen: ResumenTramo;
-  unidades: EstadoUnidad[];            // en ruta, luego en parada (por salida más próxima), luego las demás
+  linea: { codigo: number; nombre: string; color: string };
+  tramo: Tramo;
+  enRuta: number;                  // cuántas unidades en ruta ahora
+  enParada: number;
+  unidades: UnidadEnVivo[];        // en ruta, luego en parada, luego las que terminaron por hoy
+}
+
+interface TramoGuardado {
+  lineaCodigo: number;
+  tramoCodigo: number;
+  orden: number;                   // el primero es el que abre la app
 }
 ```
 
-**Qué unidades salen en un tramo:** las que lo tienen como `tramoCodigo` actual, en cualquier sentido, y, si no están en servicio, las que lo tienen como `tramoHabitualCodigo`. Así el tramo puede mostrar "ninguna en servicio, la hacen 3 unidades" en vez de quedar vacío.
+### 5.1 Qué unidades salen en un tramo
 
-### 3.1 Ida y vuelta (lo define la central)
+- Las que tienen un chofer en turno haciendo ese tramo, en cualquier sentido.
+- Las que **terminaron por hoy** en ese tramo: salen al final, como "ya no sale hoy", hasta las 04:00 del día siguiente.
+- Una unidad que lleva más de 5 min sin ubicación sale con `ubicacion: null` ("sin señal"). A los 20 min sin ubicación ni cambio de estado, el backend cierra el turno (`fuera_de_servicio`) y deja de salir.
 
-Al crear o editar un tramo, la central (o el chofer con `editarParadas`) elige:
+### 5.2 Ida y vuelta
 
-- **"La vuelta es igual a la ida"** (`vueltaIgualIda: true`, por defecto): se dibuja un solo trazo y una sola lista de paradas. La vuelta es el mismo camino al revés, con las paradas en orden inverso. Las paradas de vuelta las genera el backend con su propio id.
-- **"La vuelta es distinta"** (`vueltaIgualIda: false`): la vuelta tiene **su propio trazo y sus propias paradas** (otra calle, paradas en la acera de enfrente, un desvío por una vía de un solo sentido).
+Al editar un tramo, el admin de la línea (o un chofer con `editarParadas`) elige:
+- **"La vuelta es igual a la ida"** (por defecto): se dibuja un solo trazo con sus paradas. La vuelta es el mismo camino al revés.
+- **"La vuelta es distinta"**: la vuelta tiene su propio trazo y sus propias paradas.
 
-Reglas:
-- Pasar de igual a distinta copia la vuelta generada como punto de partida, para editarla. Pasar de distinta a igual borra la vuelta propia.
-- Una parada provisional o una suspensión se pone en un solo sentido (un accidente suele afectar solo un lado de la vía).
-- Los km y la tarifa son los mismos en los dos sentidos.
-- En el mapa del pasajero se dibujan los dos recorridos. Si son distintos, cada uno con su color; si son iguales, uno solo.
+El precio es el mismo en los dos sentidos.
 
 ---
 
-## 4. Endpoints nuevos
+## 6. Precios: tabulador de la gaceta (igual que en el v2)
 
-### 4.1 Registro y onboarding
-- `POST /auth/registro`: acepta además `correo?`. Si el correo ya existe: `409 CONFLICTO`.
-- `PATCH /me` `{ nombre?, correo?, ubicacion?: { lat, lng } | null, onboardingOmitido?: true }` → `Usuario`
-  `ubicacion` se guarda redondeada a 3 decimales: alcanza para sugerir tramos y no guarda la casa exacta. `onboardingOmitido: true` es lo que manda el botón "Saltar"; así los usuarios que ya existen ven el onboarding una sola vez.
-- `GET /me/tramos` → `TramoSeguido[]`
-- `PUT /me/tramos` `{ tramos: { lineaCodigo, tramoCodigo, principal, orden }[] }` → `TramoSeguido[]`
-  Reemplaza la lista completa (máximo 10, exactamente uno `principal`; si no viene ninguno, el primero queda como principal). Así el onboarding, el cambio de principal y el reordenamiento son una sola llamada.
-- Para sugerir tramos en el onboarding se usa la búsqueda por punto (§6) con la ubicación del pin.
+El sistema guarda **distancias, no precios**. El precio sale del tabulador de la gaceta vigente:
 
-### 4.2 Inicio y consulta de tramos (pasajero)
-- `GET /inicio` → `{ usuario: Usuario, principal: TramoEnVivo | null, otros: { tramo: TramoSeguido, resumen: ResumenTramo }[], generadoEn }`
-  El tramo principal viene completo; de los demás seguidos solo el resumen, para pintar el selector ("Centro – Ejido · 🟢 2 en camino"). Si `usuario.onboardingCompleto` es false, la app manda al onboarding. **No reemplaza** `GET /billetera`: el saldo se sigue pidiendo aparte, en la pantalla Billetera.
+1. El **Ministerio de Transporte** publica en Gaceta Oficial el pasaje urbano mínimo y una escala suburbana por km. El **Concejo Municipal** lo baja a un tabulador por ruta según la distancia.
+2. La **central** carga cada tabulador con su fecha de entrada en vigencia (`POST /central/tabuladores`). Un tabulador futuro se muestra como "a partir del X sube a Y".
+3. **Descuentos** (por ley): estudiante 50 %, exonerado (adulto mayor o persona con discapacidad) 50 %. Algunas gacetas suman un **recargo** en domingos y feriados.
+
+```
+tarifaCompleta = tramo.tarifaManual
+              ?? (linea.tipo == "urbana" ? tab.urbanoMinimo : rango de tab.suburbano para tramo.km)
+recargo        = esDomingoOFeriado(ahora) ? tab.recargoDomingoFeriado : 0
+precio         = redondear(tarifaCompleta × (1 + recargo) × (1 − tab.descuentos[categoria]))
+```
+
+Ejemplo con la semilla (urbano mínimo 200 Bs; suburbano: hasta 10 km 280 Bs, más de 10 km 990 Bs):
+- "Centro – Chorros de Milla" (urbana) → 200 Bs; estudiante 100 Bs.
+- "Centro – Ejido" (suburbana, 9 km) → 280 Bs; estudiante 140 Bs.
+
+La función ya existe en **`shared/tarifa.js`**, con pruebas. Se quita solo `tarifaMaximaRed`, que era para los boletos.
+
+**Lo que ajusta el administrador de la línea** ("ajuste de precios"):
+- Los **km** de cada tramo y el **tipo** de la línea, que deciden el precio por gaceta.
+- Una **tarifa manual** por tramo, para casos especiales (un acuerdo municipal propio de esa ruta). Gana sobre la gaceta. El panel muestra al lado lo que diría la gaceta, para que se note la diferencia.
+
+Cada cambio de km, tipo o tarifa manual queda en el historial, con la fecha y quién lo hizo. Un pago reportado guarda el monto que se mostró en ese momento.
+
+---
+
+## 7. Entrar y onboarding
+
+### 7.1 Entrar con Google (lo principal)
+
+1. La app (o el panel) hace el inicio de sesión con Google y obtiene un **ID token**.
+2. `POST /auth/google` `{ idToken }` → `200 { token, usuario, nuevo: boolean }`
+3. El backend verifica el token con Google (audiencias: los client IDs de Android y web), busca al usuario por su cuenta de Google o por correo, y si no existe lo crea como `pasajero`. Devuelve el **JWT propio** de siempre.
+
+Choferes y admins de línea **no se registran solos**: el admin de la línea (o la central) los da de alta con su correo de Google. Cuando entran con Google por primera vez, la cuenta se enlaza y reciben su rol.
+
+**Pendiente:** si se mantiene un acceso de respaldo con teléfono y clave (`POST /auth/login`) para choferes sin cuenta de Google.
+
+### 7.2 Onboarding guiado ("paso a paso")
+
+Después del primer ingreso, la app va preguntando **solo lo que falta**, un paso a la vez, y en cada paso **explica para qué lo necesita**. El backend dice qué pasos faltan; los textos viven en la app.
+
+```ts
+interface Onboarding {
+  completo: boolean;               // no queda ningún paso obligatorio pendiente
+  pasos: {
+    id: "telefono" | "ubicacion" | "tramos" | "categoria";
+    estado: "pendiente" | "listo" | "omitido";
+    obligatorio: boolean;
+  }[];
+}
+```
+
+| Paso | Obligatorio | Para qué se le dice al usuario | Cómo se completa |
+|---|---|---|---|
+| `telefono` | **Sí** | "Tu número aparece en el pago móvil: así el chofer reconoce que el pago es tuyo." | `PATCH /me { telefono }` (se guarda sin verificar) |
+| `ubicacion` | No | "Para mostrarte primero los tramos que pasan cerca de ti." | Permiso de ubicación o pin en el mapa → `PATCH /me { ubicacion }` |
+| `tramos` | No | "Guarda los tramos que usas para verlos apenas abras la app." | Sugeridos cerca de su ubicación (§9) → `PUT /me/tramos` |
+| `categoria` | No | "Si eres estudiante, adulto mayor o tienes una discapacidad, te mostramos el precio con descuento." | `PATCH /me { categoria }` |
+
+- `GET /me/onboarding` → `Onboarding`
+- `POST /me/onboarding/omitir` `{ paso }` → `Onboarding` (solo pasos no obligatorios)
+- Si la ubicación llega antes que los tramos, la app ya puede sugerir tramos cercanos en el paso siguiente.
+- Mientras `completo` sea false, la app vuelve al primer paso pendiente al abrir.
+
+---
+
+## 8. Endpoints
+
+### 8.1 Auth y perfil
+- `POST /auth/google` `{ idToken }` → `{ token, usuario, nuevo }`
+- `GET /me` → `Usuario`
+- `PATCH /me` `{ nombre?, telefono?, categoria?, ubicacion?: { lat, lng } | null }` → `Usuario`. Teléfono repetido → `409 CONFLICTO`.
+- `GET /me/onboarding` · `POST /me/onboarding/omitir` (§7.2)
+
+### 8.2 Pasajero: rutas, precios y unidades
+- `GET /lineas` → `Linea[]` (con tramos, precios, recorridos y paradas). También en `GET /publico/lineas`, sin auth.
+- `GET /publico/tarifas` → `{ tabulador, proximo }` (ya existe)
 - `GET /lineas/:lineaCodigo/tramos/:tramoCodigo/en-vivo` → `TramoEnVivo`
-  Cualquier tramo, lo siga o no. Es lo que se pide al tocar otro tramo del selector, al elegir uno en "Otros tramos" o al tocar un resultado de la búsqueda.
-- `GET /lineas` (ya existe): cada tramo trae `vueltaIgualIda` y `recorridos` (ida y vuelta, con trazo y paradas con id, las provisionales vigentes incluidas). Sirve para el buscador de "Otros tramos".
-- `GET /mapa/unidades` (ya existe): se agregan `lineaCodigo`, `tramoCodigo`, `sentido`, `hacia` y `estado`, y el filtro opcional `?tramos=1-1,3-2` (`linea-tramo`).
+- `GET /mapa/unidades?tramos=1-1,3-2` → `UnidadEnVivo[]` (sin filtro: toda la red)
+- `GET /me/tramos` → `TramoGuardado[]`
+- `PUT /me/tramos` `{ tramos: TramoGuardado[] }` → `TramoGuardado[]` (reemplaza la lista; máximo 10)
+- `GET /inicio` → `{ usuario, guardados: { tramo: TramoGuardado, enRuta: number }[], abierto: TramoEnVivo | null }`. `abierto` es el primero de los guardados.
 
-### 4.3 Chofer y recolector
-- `GET /unidad` → `EstadoUnidad` de su unidad y sus `permisos` (para los dos roles).
-- `PUT /unidad/estado` `{ estado, tramoCodigo?, sentido?, salidaEnMin?: number | null }` → `EstadoUnidad`
-  - `salidaEnMin: 10` = sale en 10 min · `null` = sin hora definida · se ignora si el estado no es `en_parada`.
-  - `estado: "fin_de_jornada"` sin el permiso `cerrarJornada` → `403 SIN_PERMISO`.
-- `POST /ubicaciones` (ya existe): ahora lo puede usar también el `chofer`. Si la unidad tiene chofer y recolector, vale el último reporte.
-- **Paradas provisionales** (sin permiso, solo en turno y en los tramos de su línea):
-  - `POST /lineas/:lineaCodigo/tramos/:tramoCodigo/paradas/provisionales` `{ sentido, nombre, lat, lng, despuesDeParadaId?, motivo, horas }` → `201 Parada`. `horas` va de 1 a 12, por defecto hasta el fin del día.
-  - `PUT /paradas/:id/suspension` `{ motivo, horas }` → `Parada` (hoy no se para en una fija) · `DELETE /paradas/:id/suspension` → `204`
-  - `DELETE /paradas/:id` → `204` (solo provisionales; las puede quitar quien la creó o la central)
-- **Recorrido y paradas fijas** (con permiso `editarParadas`, o central):
-  - `PUT /lineas/:lineaCodigo/tramos/:tramoCodigo/recorridos` `{ vueltaIgualIda, ida: { desde, hasta, trazo, paradas: { id?, nombre, lat, lng }[] }, vuelta?: { ... } }` → `Tramo`
-    `vuelta` solo se manda con `vueltaIgualIda: false`. Reemplaza el trazo y las paradas fijas de cada sentido en ese orden: con `id` se conserva, sin `id` es nueva, y la que falte se borra.
+### 8.3 Pasajero: ir a una dirección (§9)
+- `GET /lugares/buscar?q=` → `{ nombre, direccion, lat, lng, fuente: "parada" | "mapa" }[]`
+- `GET /destino?lat=&lng=&origenLat=&origenLng=` → `ResultadoDestino`
 
-### 4.4 Central
-- `PUT /central/unidades/:id/estado`: el mismo body que `/unidad/estado`, con `fijadaPor: "central"`. Puede usar `fin_de_jornada` siempre.
-- `GET /central/unidades` (ya existe): agrega `estado`, `tramoHabitualCodigo`, `chofer` y `ubicacion`.
-- `POST/PUT /central/unidades` (ya existe): acepta `tramoHabitualCodigo` y `chofer: { nombre, telefono, clave }` o `choferId`, igual que con el recolector.
-- `PUT /central/usuarios/:id/permisos` `{ cerrarJornada?, editarParadas? }` → `Usuario`
-- `PUT /central/lineas/:id` (ya existe): los tramos ya no traen `trazo` ni `paradas`; los recorridos se editan con el endpoint de §4.3.
+### 8.4 Pasajero: pago móvil (§10)
+- `GET /unidades/:codigo/pago` → `{ unidad, tramo, monto, datosPago: DatosPago }`. Unidad sin datos de pago → `422 SIN_DATOS_PAGO`
+- `POST /pagos` → `201 PagoMovil`
+- `GET /me/pagos?limite=20` → `PagoMovil[]`
 
-### 4.5 Público
-- `GET /publico/lineas`, `GET /publico/lineas/:lineaCodigo/tramos/:tramoCodigo/en-vivo` y `GET /publico/tramos/por-punto`, sin auth (**a decidir**): permiten ver tramos y unidades antes de registrarse, lo que ayuda a enganchar usuarios.
+### 8.5 Chofer
+**Turno:**
+- `GET /turno` → `{ turno: Turno | null, permisos: Permisos, unidadesDisponibles: Unidad[] }` (las unidades de sus líneas que no tienen otro chofer en turno)
+- `POST /turno` `{ unidadCodigo, tramoCodigo, sentido }` → `Turno`: empieza a trabajar en esa unidad. Unidad ocupada → `409 CONFLICTO`.
+- `PUT /turno` `{ tramoCodigo?, sentido?, estado?: "en_parada" | "en_ruta", salidaEnMin?: number | null }` → `Turno`: cambia de tramo o de sentido, sale de la parada, etc. `salidaEnMin: null` = sin hora definida.
+- `DELETE /turno` → `204`: **fuera de servicio**. Termina el turno y libera la unidad, que puede volver a salir más tarde.
+- `DELETE /turno?finJornada=true` → `204`: **terminé por hoy**. Igual que el anterior, pero la unidad sale en su tramo como "ya no sale hoy" hasta las 04:00. Sin el permiso `cerrarJornada` → `403 SIN_PERMISO`.
+- `POST /ubicaciones` `{ lat, lng }` → `204` (cada 30 s mientras hay turno; sin turno → `409 SIN_TURNO`)
 
----
+**Pagos:**
+- `GET /turno/pagos?estado=reportado` → `PagoMovil[]`
+- `PUT /pagos/:id` `{ estado: "confirmado" | "rechazado", motivo? }` → `PagoMovil`
 
-## 5. Tiempo real (Socket.IO)
+**Paradas provisionales** (cualquier chofer en turno, **sin permiso**, en los tramos de sus líneas, para imprevistos como un accidente o un desvío):
+- `POST /lineas/:l/tramos/:t/paradas/provisionales` `{ sentido, nombre, lat, lng, despuesDeParadaId?, motivo, horas }` → `201 Parada`. `horas` de 1 a 12; por defecto, hasta el fin del día. Se vence sola.
+- `PUT /paradas/:id/suspension` `{ motivo, horas }` → `Parada` ("hoy no paro aquí" en una fija) · `DELETE /paradas/:id/suspension` → `204`
+- `DELETE /paradas/:id` → `204` (solo provisionales; la quita quien la creó, el admin de la línea o la central)
 
-Salas nuevas: `tramo:<lineaCodigo>-<tramoCodigo>`. Al conectarse, el servidor mete al pasajero en las salas de sus tramos seguidos. Para ver otro tramo (desde "Otros tramos" o desde una búsqueda), el cliente emite `tramo:escuchar { tramos: ["1-1", "3-2"] }` / `tramo:dejar { tramos: [...] }`. Máximo 20 salas por conexión. **Al reconectar**, el servidor vuelve a meter al pasajero en sus tramos seguidos, pero los de `tramo:escuchar` **el cliente los tiene que volver a emitir** (escuchando `connect`). Al cerrar sesión, el cliente debe desconectar el socket.
-
-| Evento | Payload | Sala |
-|---|---|---|
-| `unidad:ubicacion` | `{ unidadCodigo, placa, lineaCodigo, tramoCodigo, sentido, hacia, estado, lat, lng, actualizadoEn }` (trae lo necesario para pintar una unidad nueva sin volver a pedir la lista) | `tramo:<l>-<t>` + `central` (antes iba a todos) |
-| `unidad:estado` | `EstadoUnidad` | `tramo:<l>-<t>` + `central`. Si la unidad cambió de tramo, va a los dos |
-| `tramo:recorridos` | `{ lineaCodigo, tramoCodigo, vueltaIgualIda, recorridos }` (siempre el estado completo de los dos recorridos, no un cambio parcial: la app lo reemplaza tal cual) | `tramo:<l>-<t>` + `central`, cuando se crea, vence o edita una parada o el recorrido |
-| `pago:reportado` | `PagoMovil` (§8) | `usuario:<chofer>` + `usuario:<recolector>` |
-| `pago:confirmado` | `PagoMovil` | `usuario:<pasajero>` |
-
----
-
-## 6. "¿Qué pasa por aquí?": búsqueda por punto
-
-Para quien quiere ir a un sitio por el que no pasa su tramo de siempre, o toma un tramo que pasa poco: marca en el mapa **a dónde quiere ir** y ve qué tramos pasan por ahí y sus unidades, en cajas o en el mapa.
-
-- `GET /tramos/por-punto?lat=&lng=&radioM=400&origenLat=&origenLng=` → `ResultadoPorPunto[]`
+**Recorrido y paradas fijas** (con permiso `editarParadas`): el mismo endpoint que el admin, `PUT /admin/lineas/:l/tramos/:t/recorridos` (§8.6), limitado a sus líneas. Sin permiso → `403 SIN_PERMISO`.
 
 ```ts
-interface ResultadoPorPunto {
-  linea: { codigo: number; nombre: string; tipo: "urbana" | "suburbana" };
-  tramo: { codigo: number; nombre: string; km: number; tarifaCompleta: number };
-  distanciaM: number;                  // del punto buscado al trazo o parada más cercana del tramo
-  paradaCercana: Parada | null;        // la parada más cercana al punto (cualquier sentido)
-  sentidos: Sentido[];                 // en qué sentido(s) pasa cerca del punto
-  resumen: ResumenTramo;
-  unidades: EstadoUnidad[];            // en servicio (en ruta o en parada); para pintar cajas y mapa
-  seguido: boolean;                    // si ya está en Mis tramos
+interface Turno {
+  id: string;
+  unidad: Unidad;
+  tramoCodigo: number;
+  sentido: Sentido;
+  estado: "en_parada" | "en_ruta";
+  salidaEstimadaEn: string | null;
+  iniciadoEn: string;
+}
+```
+
+### 8.6 Administrador de línea (panel)
+Solo sobre las líneas que administra; otra línea → `403 ROL_INVALIDO`.
+- **Líneas:** `GET /admin/lineas` · `PUT /admin/lineas/:codigo` `{ nombre?, tipo?, color? }`
+- **Tramos:** `POST /admin/lineas/:codigo/tramos` `{ codigo, nombre, km }` · `PUT /admin/lineas/:codigo/tramos/:tramoCodigo` `{ nombre?, km?, tarifaManual?: number | null, color? }` · `DELETE …` (un tramo con pagos se archiva, no se borra). Un tramo suburbano fuera de la escala del tabulador → `422 TRAMO_INVALIDO`.
+- **Recorridos:** `PUT /admin/lineas/:codigo/tramos/:tramoCodigo/recorridos` `{ vueltaIgualIda, ida: { desde, hasta, trazo, paradas: { id?, nombre, lat, lng }[] }, vuelta? }` → `Tramo`
+- **Precios:** `GET /admin/lineas/:codigo/precios` → por tramo: precio por gaceta, tarifa manual, precio aplicado e historial de cambios.
+- **Unidades:** `GET /admin/unidades` · `POST /admin/unidades` `{ codigo, placa, lineaCodigo }` · `PUT /admin/unidades/:id` `{ placa?, lineaCodigo? }` (solo entre sus líneas) · `DELETE /admin/unidades/:id`
+- **Datos de pago por unidad:** `PUT /admin/unidades/:id/datos-pago` `{ banco, telefono, documento, titular }` → `DatosPago` (§10). `GET /admin/unidades` dice cuáles no tienen datos de pago.
+- **Choferes:** `GET /admin/choferes` · `POST /admin/choferes` `{ nombre, correo, telefono?, lineas, permisos? }` · `PUT /admin/choferes/:id` `{ nombre?, lineas?, permisos? }` · `DELETE /admin/choferes/:id`
+- **Paradas provisionales:** también puede crearlas y quitarlas (los mismos endpoints de §8.5).
+- **Resumen:** `GET /admin/resumen?desde=` → unidades en ruta, pagos confirmados y montos por tramo y por unidad.
+
+### 8.7 Central (panel)
+- `POST /central/lineas` `{ codigo, nombre, tipo, color }` · `GET /central/lineas`
+- `POST /central/admins` `{ nombre, correo, lineas }` · `PUT /central/admins/:id`
+- `GET /central/tabuladores` · `POST /central/tabuladores` (ya existen: urbano mínimo, escala suburbana, descuentos, recargo y vigencia)
+- `GET/POST/DELETE /central/feriados`
+- Puede usar todos los endpoints de `/admin/*` sobre cualquier línea.
+
+---
+
+## 9. Ir a una dirección
+
+El pasajero escribe una dirección o pone un pin en el mapa, y la app le muestra **los autobuses que van hacia allá**, o los que pasan más cerca si ninguno llega justo ahí.
+
+### 9.1 Buscar la dirección
+
+El mapa de la app es **Leaflet** con las imágenes (teselas) de **OpenStreetMap**. Leaflet dibuja el mapa, pero no convierte "Hospital Universitario" en coordenadas. Para eso se usa el buscador de OpenStreetMap, **Nominatim**, que es gratis y es la misma fuente del mapa.
+
+`GET /lugares/buscar?q=hospital universitario`:
+1. Primero busca entre los nombres de las paradas (sin servicio externo).
+2. Luego consulta Nominatim **desde el backend**, limitado a Mérida, y guarda las respuestas en caché. Así la app no llama a Nominatim directamente y se respeta su límite de uso (1 consulta por segundo, sin datos del usuario).
+3. Si Nominatim no encuentra una dirección, el pasajero puede poner el pin a mano.
+
+Si más adelante Nominatim se queda corto con las direcciones de Mérida, se cambia de proveedor **solo en el backend**, sin tocar la app.
+
+### 9.2 Resolver el destino
+
+`GET /destino?lat=&lng=&origenLat=&origenLng=`
+
+```ts
+interface ResultadoDestino {
+  exactos: OpcionDestino[];        // tramos que pasan a menos de 400 m del destino
+  cercanos: OpcionDestino[];       // si no hay exactos: los 5 que pasan más cerca, con su distancia
+}
+
+interface OpcionDestino {
+  linea: { codigo: number; nombre: string; color: string };
+  tramo: { codigo: number; nombre: string; precios: Record<Categoria, number> };
+  sentido: Sentido;                // el sentido que va hacia el destino
+  hacia: string;
+  bajarseEn: Parada | null;        // la parada más cercana al destino en ese sentido
+  distanciaDestinoM: number;       // de esa parada (o del trazo) al destino, a pie
+  unidades: UnidadEnVivo[];        // en ruta en ese sentido y que todavía no pasaron por el destino
 }
 ```
 
 Reglas:
-- **Pasa por el punto** si alguna parada vigente o algún punto del trazo (de cualquier sentido) queda a menos de `radioM` (por defecto 400 m, máximo 1500 m).
-- **Origen opcional:** si se manda `origenLat` y `origenLng` (por ejemplo, la ubicación actual), solo salen los tramos que pasan **cerca de los dos puntos**. Comprobar que el tramo vaya del origen al destino en el sentido correcto queda pendiente (§11).
-- Orden: primero los que tienen unidades en ruta, luego los que tienen unidades en la parada, luego por `distanciaM`.
-- Los tramos sin ninguna unidad en servicio también salen (con `sinServicio: true`), porque saber "pasa, pero ahora no hay" también sirve.
-- La misma búsqueda, sin origen, es la que usa el onboarding para sugerir tramos a partir del pin.
-- Después de buscar, la app emite `tramo:escuchar` con los tramos del resultado para que las unidades se muevan en vivo.
-- Las cuentas de distancia (punto contra trazo y contra paradas) viven en **`/shared/geo.js`** (JS puro, con pruebas).
-
-**Buscar el destino por nombre:**
-- `GET /paradas/buscar?q=hechicera` → `{ parada: Parada, linea, tramo }[]` (por nombre de parada, sin servicios externos). El pasajero elige una y la app hace la búsqueda por punto con sus coordenadas.
-- Buscar por dirección o lugar cualquiera ("Hospital Universitario") necesita un servicio de geocodificación externo: queda pendiente (§11).
+- **"Que vaya en esa dirección":** para cada tramo cerca del destino se mira cada sentido. Una unidad cuenta si va en ese sentido y su posición sobre el trazo está **antes** del destino.
+- **Con origen** (la ubicación del pasajero): el tramo además tiene que pasar cerca del origen, y el origen tiene que quedar antes del destino en ese sentido. Sin origen, solo se mira el destino.
+- **Orden:** primero los que tienen unidades en camino, luego por distancia al destino.
+- Las cuentas (distancia de un punto a un trazo y posición a lo largo de él) viven en `shared/geo.js`, con pruebas.
 
 ---
 
-## 7. Reglas del estado de la unidad
+## 10. Pago móvil (**detalle a cerrar con Juan**)
 
-- **5 min sin ubicación:** la unidad sigue en su estado, pero con `ubicacion: null` (la app muestra "sin señal" y no la pinta en el mapa).
-- **20 min sin ubicación ni cambio de estado:** pasa sola a `fuera_de_servicio` (job cada minuto). Así no quedan autobuses "fantasma".
-- `fin_de_jornada` **solo lo pone una persona** (chofer con permiso o central), nunca el backend por inactividad.
-- Para que esto funcione con el teléfono bloqueado, la app del chofer necesita **ubicación en segundo plano** (tarea del frontend, ver §13).
-- `fin_de_jornada` dura hasta las **04:00 hora de Venezuela** del día siguiente. A esa hora pasa a `fuera_de_servicio`, o antes si el chofer pone otro estado.
-- La salida la pueden fijar el chofer, el recolector o la central, y vale la última. **A decidir:** ¿la central debe poder bloquearla?
-- Las paradas provisionales y las suspensiones se vencen solas en su `hasta`. El mismo job las limpia y emite `tramo:recorridos`.
-- **Solo en vivo:** se guarda la última ubicación de cada unidad (como hoy). No se guarda historial.
+Cada **unidad (buseta)** tiene sus propios datos de pago móvil, que carga el admin de la línea.
 
----
-
-## 8. Pago móvil al autobús (**borrador: se define con Juan**)
-
-Flujo propuesto:
-
-1. El pasajero elige la unidad en la que va (desde su tramo o escaneando un QR pegado en el autobús).
-2. `GET /unidades/:codigo/pago` → `{ banco, telefono, documento, titular, monto }`. El monto sale del tabulador del v2, según el tramo y la categoría.
-3. El pasajero paga desde la app de su banco y reporta: `POST /pagos` `{ unidadCodigo, tramoCodigo, monto, referencia, bancoOrigen, telefonoOrigen }` → `201 PagoMovil (estado: "reportado")`.
-4. El chofer y/o el recolector reciben `pago:reportado` y lo ven en "Pagos de hoy". Confirman o rechazan con `PUT /pagos/:id` `{ estado: "confirmado" | "rechazado" }`.
-5. Más adelante: verificación automática contra el banco (conciliación por referencia), sin intervención del chofer.
+1. El pasajero toca la unidad en la que va (desde el tramo o desde el mapa). `GET /unidades/:codigo/pago` le muestra el **monto según su categoría** (calculado con §6) y los **datos de pago móvil de esa buseta**, con un botón para copiarlos.
+2. Paga desde la app de su banco y vuelve a reportar: `POST /pagos` `{ unidadCodigo, tramoCodigo, monto, referencia, bancoOrigen }`. El teléfono de origen es el de su perfil.
+3. El chofer en turno en esa unidad recibe el aviso (`pago:reportado`) en su pantalla de pagos: nombre, categoría, monto, referencia y teléfono. Lo compara con la notificación de su banco y **confirma o rechaza**.
+4. El pasajero recibe `pago:confirmado` o `pago:rechazado`.
 
 ```ts
+interface DatosPago {
+  banco: string;                   // "0102 - Banco de Venezuela"
+  telefono: string;                // 11 dígitos
+  documento: string;               // cédula o RIF: "V-12345678"
+  titular: string;
+}
+
 interface PagoMovil {
   id: string;
-  pasajeroNombre: string;
-  categoriaAplicada: Categoria;
+  pasajero: { nombre: string; telefono: string; categoria: Categoria };
   unidadCodigo: number;
+  lineaCodigo: number;
   tramoCodigo: number;
   monto: number;
-  referencia: string;              // últimos dígitos de la referencia bancaria
+  referencia: string;              // últimos 6 dígitos
+  bancoOrigen: string;
   estado: "reportado" | "confirmado" | "rechazado";
+  motivoRechazo: string | null;
   creadoEn: string;
   resueltoEn: string | null;
-  resueltoPor: "chofer" | "recolector" | "central" | "banco" | null;
 }
 ```
 
-**Preguntas abiertas para Juan:**
-- ¿Los datos de pago móvil van por unidad, por línea o por cooperativa?
-- ¿El saldo y los boletos del v2 se mantienen como otra forma de pago, o se congelan?
-- ¿Qué pasa si nadie confirma un pago? ¿Vence? ¿Se escala a la central?
-- ¿Hace falta evitar referencias repetidas (el mismo pago reportado dos veces)?
-- ¿El aviso al chofer va solo por socket (tiene que tener la app abierta) o también por notificación push (`expo-notifications`, build nuevo)?
+**Pendiente con Juan:**
+- Una misma referencia y banco no se pueden reportar dos veces (`409 CONFLICTO`). ¿Basta con eso?
+- ¿Qué pasa con un pago que nadie confirma? Propuesta: queda "reportado" y el admin de la línea lo ve en su resumen.
+- Más adelante: verificación automática contra el banco.
 
 ---
 
-## 9. Cambios en la base de datos
+## 11. Tiempo real (Socket.IO)
 
-Migraciones nuevas (el v2 no se toca):
+`io(base, { auth: { token } })`. Salas: `usuario:<id>`, `tramo:<linea>-<tramo>`, `linea:<codigo>` (admins) y `central`.
 
-| Migración | Qué hace |
-|---|---|
-| `usuarios-v3` | `usuarios.correo TEXT UNIQUE NULL`; `ubicacion_lat`, `ubicacion_lng` (NULL, redondeadas); `onboarding_omitido BOOLEAN DEFAULT false`; agrega `chofer` al CHECK de `rol`; `usuarios.permisos JSONB NOT NULL DEFAULT '{}'` |
-| `unidades-chofer-tramo` | `unidades.chofer_id UUID UNIQUE REFERENCES usuarios`; `unidades.tramo_habitual_id UUID REFERENCES tramos` (en la semilla, el primer tramo de su línea) |
-| `colores` | `lineas.color TEXT NOT NULL` (la semilla asigna uno distinto a cada línea), `tramos.color TEXT NULL` (null = el de la línea) |
-| `tramos-ida-vuelta` | `tramos.vuelta_igual_ida BOOLEAN NOT NULL DEFAULT true`, `ida_desde`, `ida_hasta`, `trazo_vuelta JSONB NULL` (el `trazo` actual pasa a ser el de ida) |
-| `paradas` | Tabla `paradas (id, tramo_id, sentido, orden NUMERIC, nombre, lat, lng, tipo, motivo, hasta, suspendida_motivo, suspendida_hasta, creada_por, creado_en)`, migrando el JSON de `tramos.paradas` como sentido `ida`. `orden` es NUMERIC para poder meter una provisional entre dos (por ejemplo, 2.5). La columna JSON se borra después. Índice por nombre para `/paradas/buscar` |
-| `tramos-seguidos` | Tabla `tramos_seguidos (id, usuario_id, tramo_id, principal, orden, creado_en)`, `UNIQUE (usuario_id, tramo_id)` y un índice único parcial `(usuario_id) WHERE principal` |
-| `estado-unidad` | Tabla `estados_unidad (unidad_id PK, estado, tramo_id, sentido, salida_estimada_en, salida_fijada_por, fin_jornada_hasta, actualizado_por, actualizado_en)` |
-| `pagos-movil` (cuando se cierre §8) | `datos_pago`, `pagos_movil` |
+El pasajero se suscribe a los tramos que está mirando con `tramo:escuchar { tramos: ["1-1"] }` / `tramo:dejar`. Máximo 20. Al reconectar, la app los vuelve a emitir. Al cerrar sesión, la app desconecta el socket.
 
-Código de error nuevo: `403 SIN_PERMISO` (el chofer o recolector no tiene el permiso que pide la acción).
-
-La búsqueda por punto se hace en JS sobre las líneas en memoria (son pocas y ya se cachean). Si la red crece mucho, se evalúa PostGIS.
-
----
-
-## 10. Pantallas
-
-**Modo pasajero:**
-1. **Onboarding** (después de registrarse, con opción de saltarlo): correo → "¿Dónde vives o de dónde sales?" con un pin en el mapa y la ubicación actual → tramos que pasan cerca del pin: marca los que usa y cuál es el principal → listo.
-2. **Inicio**:
-   - Arriba, un **selector de tramos** (chips o pestañas): el principal primero y seleccionado, luego los demás seguidos con su resumen ("🟢 2 en camino", "🟡 sale en 10 min", "⚫"), y al final **"+ Otros tramos"**.
-   - Debajo, todas las unidades del tramo seleccionado, cada una con su estado y "hacia Ejido" / "hacia Centro", con un selector **Cajas / Mapa**. En el mapa salen el recorrido (los dos sentidos si son distintos), las paradas (las provisionales marcadas distinto) y las unidades moviéndose.
-   - "+ Otros tramos" abre un buscador de todos los tramos de la red. Al elegir uno se ve igual que los tuyos, con un botón **"Seguir"**.
-3. **¿Qué pasa por aquí?** (botón en Inicio o pestaña propia): mapa con un pin para el destino (o búsqueda por nombre de parada), y opcionalmente "desde mi ubicación". Debajo, los tramos que pasan por ahí con sus unidades, en **Cajas / Mapa**. Cada resultado se puede abrir o seguir.
-4. **Pagar**: pago móvil (§8). NFC queda como opción dentro de Pagar.
-5. Historial, Recargar (si se mantiene el saldo) y Perfil (ubicación, mis tramos y principal).
-
-**Modo chofer/recolector:**
-- **Turno**: estado (fuera de servicio / en parada / en ruta / terminé por hoy, este último solo con permiso), tramo y sentido ("hacia Ejido" / "hacia Centro"; al llegar al final del recorrido la app sugiere cambiarlo), "sale en: 5 · 10 · 15 · 20 min · sin hora", y "En turno" (envía la ubicación).
-- **Paradas**: "Poner parada provisional" (pin en el mapa, motivo, por cuántas horas) y "Hoy no paro aquí" sobre una fija. Con el permiso `editarParadas`, también editar el recorrido y las fijas.
-- **Pagos de hoy** con los avisos. Cobrar (NFC), solo para el recolector.
-
-**Panel web:** el mapa muestra el estado de cada unidad y las paradas provisionales. En Unidades se fija la salida, el tramo habitual y el chofer. En Líneas y tramos se dibujan el trazo y las paradas de ida, y se marca si la vuelta es igual o distinta (si es distinta, se dibuja aparte). En Usuarios se dan permisos.
-
----
-
-## 11. Orden sugerido (backend) y pendientes
-
-1. Ida y vuelta en tramos, tabla `paradas` con id y sentido, migración del JSON.
-2. `/shared/geo.js` (distancia de un punto a un trazo y a paradas) con pruebas.
-3. Rol `chofer`, permisos, `chofer_id` y `tramo_habitual_id` en unidades.
-4. Tramos seguidos (con principal), correo, ubicación y `onboardingCompleto`.
-5. Estado de unidad, `PUT /unidad/estado`, `fin_de_jornada` y el job de vencimientos ("fantasmas", fin de jornada, paradas provisionales).
-6. `/inicio` y `/lineas/:l/tramos/:t/en-vivo`.
-7. `/tramos/por-punto` y `/paradas/buscar`.
-8. Paradas provisionales, suspensiones y edición de recorridos.
-9. Salas `tramo:<l>-<t>`, `tramo:escuchar` y los eventos `unidad:estado` y `tramo:recorridos`.
-10. Mocks en `/mocks` para cada endpoint nuevo, para que el frontend avance sin esperar.
-11. Pago móvil, cuando se cierre con Juan.
-
-**Pendientes para después** (se definen más adelante):
-- **Tiempo estimado de llegada.** Falta decidir contra qué se calcula: la ubicación actual del pasajero, una parada elegida o el final del tramo. Cuando se defina, la función va en `/shared/geo.js` y las unidades ganan un campo `llegada`.
-- **Lugares con sentido** ("ida = salgo de casa, vuelta = regreso del trabajo"), para mostrar primero las unidades que van hacia donde vas.
-- **Búsqueda con dirección correcta:** en "¿Qué pasa por aquí?" con origen, comprobar que el tramo pase primero por el origen y después por el destino.
-- **Buscar destino por dirección o lugar** (geocodificación externa).
-- **Historial de recorridos** (ubicaciones guardadas en el tiempo), para tiempos de llegada y reportes de la central.
-
----
-
-## 12. Decisiones
-
-- ✅ Lo principal es seguir tramos y ver sus unidades en vivo; el pago pasa a pago móvil.
-- ✅ Inicio abre el tramo principal; los demás seguidos y "Otros tramos" quedan en un selector arriba.
-- ✅ Búsqueda "¿Qué pasa por aquí?": el pasajero marca un destino en el mapa y ve los tramos y unidades que pasan por ahí.
-- ✅ Las paradas fijas las define la central, o un chofer con permiso. Las provisionales (imprevistos) las pone cualquier chofer en turno y se vencen solas.
-- ✅ El chofer puede marcar "terminé por hoy" si la central le da el permiso.
-- ✅ Cada tramo tiene ida y vuelta, definidas por la central: la vuelta puede ser igual a la ida o distinta. El pasajero no elige sentido: ve todas las unidades del tramo y hacia dónde va cada una.
-- ✅ Solo ubicación en vivo, sin historial.
-- ⏳ Tiempo de llegada y lugares con sentido (§11).
-- ⏳ Pago móvil (§8), con Juan.
-- ⏳ Ver tramos y buscar sin registrarse (§4.5).
-- ⏳ ¿La central puede bloquear la hora de salida?
-- ✅ Línea y tramo traen `color` desde el backend (el frontend deja de calcularlo por nombre).
-- ✅ La ubicación del onboarding se guarda redondeada (~100 m).
-- ⏳ Proveedor de teselas del mapa para producción (decisión del equipo; ver §13).
-- ⏳ Aviso de pago al chofer: ¿socket solamente, o también notificación push? (§8)
-
----
-
-## 13. Respuestas al análisis del frontend (2026-12-01)
-
-El análisis está en `docs/ANALISIS_V3.md` del repo de la app. Respuestas a sus preguntas (§4.3 de ese documento):
-
-| # | Pregunta | Respuesta |
+| Evento | Payload | Quién lo recibe |
 |---|---|---|
-| 1 | ¿Dónde está el contrato? | Este archivo. Hay que copiarlo al repo de la app (o enlazarlo) |
-| 2 | Forma de `en-vivo` | `TramoEnVivo` (§3): `tramo.recorridos.ida` / `.vuelta`, cada uno con `trazo`, `paradas` (con `tipo` fija o provisional, `suspendida` y `provisional.hasta`), `desde` y `hasta`. "Hacia Ejido" = `unidad.hacia`, que es el `hasta` del recorrido de su sentido. `salida.estimadaEn` en ISO **UTC** (convención del v2), `null` = sin hora |
-| 3 | Socket | `tramo:escuchar` y `tramo:dejar` aceptan varios tramos. `unidad:ubicacion` ahora trae placa, tramo, sentido y estado. `tramo:recorridos` trae el estado completo. Al reconectar, el cliente vuelve a emitir `tramo:escuchar` (§5) |
-| 4 | "Terminó por hoy" vs. "ninguna en servicio" | `fin_de_jornada` solo lo pone el chofer (con permiso) o la central. El backend apaga una unidad a `fuera_de_servicio` a los 20 min sin señal; a los 5 min solo deja de tener ubicación (§7). "Ninguna en servicio" = `resumen.sinServicio` |
-| 5 | `/tramos/por-punto` | El cliente manda `radioM` (por defecto 400, máximo 1500). Ya trae las unidades de cada tramo: no hace falta pedir `en-vivo` por cada uno (§6) |
-| 6 | `PATCH /me` y la ubicación | Un solo punto, guardado redondeado a ~100 m |
-| 7 | `/me/tramos` | El principal es un campo (`principal: true`) y el orden va aparte (`orden`). Máximo 10 |
-| 8 | Paradas provisionales | §4.3: cualquier chofer o recolector en turno, sin aprobación, de 1 a 12 h, por sentido. La quita quien la creó o la central |
-| 9 | ¿Rol `chofer`? | Sí, un rol nuevo (§2). `/recolector/paquete` sigue mientras exista el cobro NFC. El chofer usa `GET /unidad` |
-| 10 | Pago móvil | Por definir con Juan (§8). Se agregó la pregunta de socket vs. push |
-| 11 | `GET /mapa/unidades` | Se mantiene para "toda la red", con `lineaCodigo`, `tramoCodigo`, `sentido`, `hacia` y `estado` (§4.2) |
-| 12 | Teselas en producción | Decisión pendiente del equipo (no es del backend) |
+| `unidad:ubicacion` | `{ unidadCodigo, lineaCodigo, tramoCodigo, sentido, lat, lng, actualizadoEn }` | `tramo:<l>-<t>`, `linea:<l>`, `central` |
+| `unidad:estado` | `UnidadEnVivo` (al empezar o terminar un turno, o al cambiar de tramo, sentido o estado) | Las mismas salas, y las del tramo anterior si cambió |
+| `tramo:actualizado` | `Tramo` (recorrido, paradas, provisionales que se crean o vencen, o precio) | `tramo:<l>-<t>` |
+| `tarifa:aviso` | `{ mensaje, vigenteDesde }` (se cargó un tabulador nuevo) | Todos los pasajeros |
+| `pago:reportado` | `PagoMovil` | `usuario:<chofer en turno de esa unidad>` |
+| `pago:confirmado` / `pago:rechazado` | `PagoMovil` | `usuario:<pasajero>` |
 
-**Compatibilidad durante la transición.** El análisis señala que el tipo `Tramo` de la app tiene un solo `trazo` (su riesgo 4). Para no romper la app actual mientras se migra, `/lineas` y `/recolector/paquete` siguen mandando `trazo` y `paradas` (los de la ida) además de `recorridos`. Se quitan cuando la app ya use `recorridos`.
+---
 
-**Tareas del frontend** (no cambian el contrato, pero el backend depende de ellas):
-- Desconectar el socket al cerrar sesión (hoy no se hace) y volver a emitir `tramo:escuchar` al reconectar.
-- **Ubicación en segundo plano** para el chofer en turno (`expo-location` + `expo-task-manager`). Sin eso, la unidad queda "sin señal" a los 5 min de bloquear el teléfono y "fuera de servicio" a los 20.
-- Alojar `leaflet.js` y `leaflet.css` dentro de la app en vez de cargarlos de unpkg, y elegir un proveedor de teselas antes del piloto.
+## 12. Errores
 
-**Mocks.** La app usa sus propios mocks en `nucleo/mocks/`. El backend publica en `/mocks` un JSON por cada endpoint nuevo (paso 10 de §11), con la forma exacta de la API, para que la app los copie.
+| HTTP | `codigo` | Cuándo |
+|---|---|---|
+| 400 | `VALIDACION` | Body mal formado |
+| 401 | `NO_AUTENTICADO` | JWT faltante o vencido, o token de Google inválido |
+| 403 | `ROL_INVALIDO` | Rol o línea equivocados para ese endpoint |
+| 403 | `SIN_PERMISO` | El chofer no tiene el permiso que pide la acción (`cerrarJornada`, `editarParadas`) |
+| 403 | `SIN_ACCESO` | Entró con Google una cuenta que no está dada de alta para el panel |
+| 404 | `NO_ENCONTRADO` | Ruta o recurso que no existe |
+| 409 | `CONFLICTO` | Dato repetido (teléfono, placa, referencia de pago) o unidad ocupada |
+| 409 | `SIN_TURNO` | El chofer manda ubicación, valida pagos o pone paradas sin turno |
+| 422 | `ONBOARDING_INCOMPLETO` | Intenta pagar sin teléfono |
+| 422 | `SIN_DATOS_PAGO` | La unidad todavía no tiene datos de pago móvil cargados |
+| 422 | `TRAMO_INVALIDO` | El tramo no es de esa línea, o un tramo suburbano queda fuera de la escala del tabulador |
+| 429 | `DEMASIADOS_INTENTOS` | Límite de peticiones |
+| 500 | `ERROR_INTERNO` | Lo demás |
+
+---
+
+## 13. Pantallas
+
+### App: pasajero
+1. **Entrar:** un botón grande "Continuar con Google".
+2. **Onboarding paso a paso** (§7.2): una pantalla por paso, con el para qué y "Ahora no" en los opcionales.
+3. **Inicio = mapa interactivo de tramos:**
+   - Arriba, un **selector de tramos**: los guardados primero y luego "Todos los tramos" (agrupados por línea, con su precio).
+   - Al elegir un tramo, el **mapa** dibuja su recorrido (ida y vuelta, si son distintas) y sus paradas (las provisionales con otro estilo), y muestra **"3 en ruta"**.
+   - **Tu ubicación** siempre visible.
+   - Un selector **Mapa / Cajas**. En Cajas, una tarjeta por autobús: número, placa, hacia dónde va, estado ("sale en 10 min", "ya no sale hoy") y "sin señal" si aplica.
+   - **Al tocar un autobús** (en una caja o en el mapa), el mapa lo centra y lo pinta con un **color distinto** a los demás.
+   - Botón para guardar el tramo (⭐).
+4. **¿A dónde vas?:** buscador de direcciones o pin en el mapa → tramos y autobuses que van hacia allá, con dónde bajarse y el precio (§9).
+5. **Precios:** lista de líneas y tramos con sus precios según su categoría, y aviso si viene un aumento.
+6. **Pagar** (desde un autobús): monto, datos de pago móvil de esa buseta y reportar la referencia. Mis pagos.
+7. **Perfil:** teléfono, categoría, ubicación, tramos guardados y cerrar sesión.
+
+### App: chofer
+1. **Empezar turno:** elegir la unidad en la que va (de sus líneas), el tramo y el sentido.
+2. **En turno:** unidad, tramo y sentido actuales, con botones para **cambiar de tramo**, invertir el sentido, "en la parada (sale en 5 · 10 · 15 min · sin hora)" / "en ruta", **"Fuera de servicio"** y, si tiene el permiso, **"Terminé por hoy"**. Envía la ubicación cada 30 s, también con la pantalla bloqueada.
+3. **Paradas:** "Poner parada provisional" (pin en el mapa, motivo, por cuántas horas) y "Hoy no paro aquí" sobre una fija. Con el permiso `editarParadas`, también editar el recorrido y las paradas fijas.
+4. **Pagos:** lista de pagos reportados, con confirmar o rechazar.
+
+### Panel web: administrador de línea
+1. **Líneas y tramos:** tipo de línea, km de cada tramo, y dibujar el recorrido y las paradas en el mapa, ida y vuelta.
+2. **Precios:** por tramo, lo que dice la gaceta, la tarifa manual (si hay) y el historial de cambios.
+3. **Unidades:** alta, placa, línea y **datos de pago móvil** de cada una (marca las que no los tienen).
+4. **Choferes:** alta por correo, sus líneas y sus **permisos** ("terminé por hoy", editar paradas).
+5. **Resumen:** mapa en vivo, unidades en ruta, paradas provisionales activas y pagos del día.
+
+### Panel web: central
+Líneas, administradores de línea, tabuladores de la gaceta y feriados.
+
+---
+
+## 14. Base de datos
+
+Como son datos de prueba, se propone **una migración que reemplaza el esquema** en lugar de muchas migraciones pequeñas.
+
+- **Se borran:** `boletos`, `cobros`, `conflictos`, `movimientos`, `billeteras`, `recargas`, `avisos`.
+- **Se quedan igual:** `tabuladores`, `feriados`, `ubicaciones_unidad` (solo la última).
+- **`usuarios`:** `google_sub UNIQUE NULL`, `correo UNIQUE NULL`, `foto_url`, `telefono UNIQUE NULL` (deja de ser obligatorio), `clave_hash NULL`, `rol` con los cuatro roles, `categoria`, `ubicacion_lat`/`ubicacion_lng`, `permisos JSONB DEFAULT '{}'`, `onboarding_omitidos TEXT[]`. Se quitan `categoria_verificada` y `bloqueado`.
+- **`usuarios_lineas`** `(usuario_id, linea_id)`: qué líneas administra o trabaja cada uno.
+- **`lineas`:** + `color`.
+- **`tramos`:** se quedan `km` y `tarifa_manual`; + `color`, `vuelta_igual_ida`, `ida_desde`, `ida_hasta`, `trazo_ida` (el `trazo` actual), `trazo_vuelta`, `archivado_en`.
+- **`paradas`** `(id, tramo_id, sentido, orden NUMERIC, nombre, lat, lng, tipo, motivo, hasta, suspendida_motivo, suspendida_hasta, creada_por, creado_en)`, migrando el JSON de `tramos.paradas`.
+- **`tramos_historial`** `(tramo_id, km, tarifa_manual, cambiado_por, cambiado_en)`.
+- **`unidades`:** se quita `recolector_id`; + `fin_jornada_hasta`, `ultimo_tramo_id`.
+- **`turnos`** `(id, unidad_id, chofer_id, tramo_id, sentido, estado, salida_estimada_en, iniciado_en, terminado_en, motivo_fin)`, con un índice único parcial que impide dos turnos abiertos en la misma unidad o para el mismo chofer.
+- **`tramos_guardados`** `(usuario_id, tramo_id, orden)`.
+- **`datos_pago_unidad`** `(unidad_id PK, banco, telefono, documento, titular, actualizado_por, actualizado_en)`.
+- **`pagos_movil`**, con `UNIQUE (banco_origen, referencia)`.
+- **`cache_geocodificacion`** `(consulta, resultados, creado_en)`.
+
+---
+
+## 15. Orden sugerido (backend)
+
+1. Migración del esquema nuevo, semilla v3 y borrar los módulos de boletos, cobros, sincronización y billetera.
+2. `POST /auth/google`, `/me`, onboarding.
+3. Líneas, tramos, recorridos, paradas y precios por gaceta (`/lineas` y `/admin/*`).
+4. Turnos del chofer, permisos, ubicaciones, `en-vivo`, `/mapa/unidades` y el socket por tramo.
+5. Paradas provisionales y suspensiones, con el job que las vence (el mismo que cierra turnos sin señal y limpia "terminé por hoy").
+6. Tramos guardados e `/inicio`.
+7. `shared/geo.js`, `/destino` y `/lugares/buscar`.
+8. Pago móvil.
+9. Mocks en `/mocks` para cada endpoint, desde el paso 2, para que la app y el panel avancen en paralelo.
+
+**Para después:** tiempo estimado de llegada, historial de recorridos, verificación del teléfono por SMS y verificación automática de pagos con el banco.
+
+---
+
+## 16. Decisiones
+
+- ✅ Sin boletos, sin saldo y sin NFC/QR: el pago es pago móvil directo al autobús, y el chofer lo valida.
+- ✅ Los datos de pago móvil van **por unidad** (cada buseta tiene los suyos).
+- ✅ Los precios salen del **tabulador de la gaceta**, por tipo de línea y km, como en el v2. El admin de la línea ajusta los km y puede poner una tarifa manual.
+- ✅ Se entra con Google. El onboarding es guiado, paso a paso, y explica para qué sirve cada dato.
+- ✅ El teléfono es obligatorio (para reconocer los pagos) y por ahora se guarda **sin verificar**.
+- ✅ Tres caras: pasajero (app), chofer (app) y administrador de línea (panel). La central da de alta líneas y admins y carga la gaceta.
+- ✅ El chofer elige cada día la unidad, el tramo y el sentido, y termina con "Fuera de servicio".
+- ✅ El admin de la línea da permisos a cada chofer: **"terminé por hoy"** y **editar paradas fijas**. Las **paradas provisionales** las pone cualquier chofer en turno, sin permiso, y se vencen solas.
+- ✅ Inicio = selector de tramos + mapa con el recorrido, cuántos en ruta, vista en cajas, el autobús elegido resaltado y tu ubicación.
+- ✅ "¿A dónde vas?": dirección o pin → autobuses que van hacia allá, o los más cercanos.
+- ✅ Mapa: Leaflet con teselas de OpenStreetMap (lo que ya usa la app). Búsqueda de direcciones: Nominatim (OpenStreetMap), consultado desde el backend con caché.
+- ⏳ Acceso de respaldo con teléfono y clave para choferes (§7.1).
+- ⏳ Detalles del pago móvil con Juan (§10).
+- ⏳ "Ajustar el tramo" del chofer: se interpretó como cambiar el tramo o el sentido que hace. Se confirma en el desarrollo.
+- ⏳ "Magic" en el onboarding: se interpretó como un asistente paso a paso. Se confirma en el desarrollo.
