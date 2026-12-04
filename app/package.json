@@ -10,7 +10,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"nucleo/**/*.test.ts\"",
-    "dev:boleto": "tsx scripts/devBoleto.ts"
+    "dev:boleto": "tsx scripts/devBoleto.ts",
+    "leaflet": "tsx scripts/empaquetarLeaflet.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -28,6 +29,7 @@
     "expo-splash-screen": "~57.0.9",
     "expo-sqlite": "~57.0.3",
     "expo-status-bar": "~57.0.1",
+    "expo-task-manager": "~57.0.24",
     "react": "^19.2.3",
     "react-native": "^0.86.3",
     "react-native-get-random-values": "~1.11.0",
@@ -44,6 +46,7 @@
   "devDependencies": {
     "@types/node": "^26.6.3",
     "@types/react": "^19.2.18",
+    "leaflet": "1.9.4",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }

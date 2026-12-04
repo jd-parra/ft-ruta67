@@ -36,7 +36,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Ruta67 usa tu ubicación para mostrarte en el mapa y, si eres recolector, para mostrar tu unidad mientras estás en turno"
+          "locationWhenInUsePermission": "Ruta67 usa tu ubicación para mostrarte en el mapa y, si eres recolector, para mostrar tu unidad mientras estás en turno",
+          "locationAlwaysAndWhenInUsePermission": "En turno, Ruta67 sigue enviando la ubicación de tu unidad con el teléfono bloqueado, para que los pasajeros la vean en el mapa",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [

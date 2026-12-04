@@ -1,4 +1,5 @@
 import type { Categoria } from "./auth";
+import type { Parada, Recorrido } from "./mapa";
 
 // Contrato sección 5
 export interface Tabulador {
@@ -19,8 +20,15 @@ export interface Tramo {
   tarifaCompleta: number;
   tarifaManual?: number;
   frecuencia: number;
-  /** Recorrido en el mapa, puntos [lat, lng] (lo marca la central). */
+  /** Recorrido en el mapa, puntos [lat, lng] (lo marca la central). En el v3 es el de la ida (compatibilidad, §13). */
   trazo?: [number, number][];
+  /** v3 §13: mientras dure la transición, las paradas de la ida. */
+  paradas?: Parada[];
+  // ---- v3 §3 (opcionales hasta que el backend los mande) ----
+  vueltaIgualIda?: boolean;
+  recorridos?: { ida: Recorrido; vuelta: Recorrido };
+  /** Por defecto el de su línea. */
+  color?: string;
 }
 
 export interface Linea {
@@ -29,6 +37,8 @@ export interface Linea {
   nombre: string;
   tipo: "urbana" | "suburbana";
   tramos: Tramo[];
+  /** v3: lo elige la central. */
+  color?: string;
 }
 
 export interface Unidad {

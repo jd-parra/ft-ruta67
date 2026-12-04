@@ -9,14 +9,15 @@ import { formatearFechaHora } from "@componentes/formato";
 import { BannerAviso } from "@componentes/molecules/BannerAviso";
 import { EstadoCargando, EstadoVacio } from "@componentes/molecules/EstadoVacio";
 import { FilaLista } from "@componentes/molecules/FilaLista";
-import { MapaUnidades, mapaDisponible, type TrazoRuta } from "@componentes/organisms/MapaUnidades";
+import { MapaUnidades, mapaDisponible } from "@componentes/organisms/MapaUnidades";
 import { useMiUbicacion } from "@hooks/useMiUbicacion";
 import { useUnidadesMapa } from "@hooks/useUnidadesMapa";
 import { leerPaquete } from "@nucleo/almacen/paquete";
 import { obtenerLineas } from "@nucleo/api/pasajeroApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
+import { paradasDeLinea, trazosDeLinea } from "@nucleo/mapa/recorridos";
 import { colors } from "@nucleo/theme";
-import type { UnidadMapa } from "@nucleo/types/mapa";
+import type { TrazoRuta, UnidadMapa } from "@nucleo/types/mapa";
 import type { Linea } from "@nucleo/types/paquete";
 
 const TODAS = "Todas";
@@ -46,16 +47,12 @@ export function MapaScreen() {
       .catch(() => undefined);
   }, [esPasajero]);
 
-  const trazos = useMemo<TrazoRuta[]>(
-    () =>
-      lineas
-        .filter((l) => filtro === TODAS || l.nombre === filtro)
-        .flatMap((l) =>
-          l.tramos
-            .filter((t) => (t.trazo?.length ?? 0) > 1)
-            .map((t) => ({ lineaNombre: l.nombre, tramoNombre: t.nombre, tarifa: t.tarifaCompleta, trazo: t.trazo! }))
-        ),
-    [lineas, filtro]
+  const lineasVisibles = useMemo(() => lineas.filter((l) => filtro === TODAS || l.nombre === filtro), [lineas, filtro]);
+  const trazos = useMemo<TrazoRuta[]>(() => lineasVisibles.flatMap(trazosDeLinea), [lineasVisibles]);
+  // Las paradas solo con una línea elegida (o la del recolector): con todas, el mapa se llena de puntos.
+  const paradas = useMemo(
+    () => (filtro === TODAS && esPasajero ? [] : lineasVisibles.flatMap(paradasDeLinea)),
+    [lineasVisibles, filtro, esPasajero]
   );
 
   // /mapa/unidades trae el nombre de la línea, no su código: se filtra por nombre.
@@ -86,7 +83,7 @@ export function MapaScreen() {
           <SinMapa unidades={unidades ? visibles : null} />
         ) : (
           <>
-            <MapaUnidades unidades={visibles} trazos={trazos} enfoque={filtro} miUnidad={miUnidad} miUbicacion={miUbicacion} />
+            <MapaUnidades unidades={visibles} trazos={trazos} paradas={paradas} enfoque={filtro} miUnidad={miUnidad} miUbicacion={miUbicacion} />
             {unidades && visibles.length === 0 && (
               <View style={styles.aviso}>
                 <BannerAviso
