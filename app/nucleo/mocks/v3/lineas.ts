@@ -1,0 +1,112 @@
+import type { Linea, Parada, Recorrido, Tramo, TramoEnVivo, UnidadEnVivo } from "../../types/lineas";
+import type { Tabulador } from "../../types/paquete";
+
+export const idMock = (codigo: number) => "00000000-0000-4000-8000-" + String(codigo).padStart(12, "0");
+
+const ida: Recorrido = {
+  sentido: "ida",
+  desde: "Centro",
+  hasta: "Ejido",
+  trazo: [[8.597, -71.145], [8.58, -71.17], [8.547, -71.24]],
+  paradas: [],
+};
+const vuelta: Recorrido = {
+  sentido: "vuelta",
+  desde: "Ejido",
+  hasta: "Centro",
+  trazo: [[8.547, -71.24], [8.585, -71.18], [8.597, -71.145]],
+  paradas: [],
+};
+
+function parada(codigo: number, sentido: Parada["sentido"], nombre: string, [lat, lng]: [number, number]): Parada {
+  return { id: idMock(codigo), sentido, orden: codigo - 100, nombre, lat, lng, tipo: "fija", suspendida: null, provisional: null };
+}
+
+const ejido: Tramo = {
+  id: idMock(11), codigo: 1, nombre: "Centro – Ejido", km: 9, color: "#6D28D9",
+  tarifaManual: null, tarifaCompleta: 28000, precios: { general: 28000, estudiante: 14000, exonerado: 14000 },
+  vueltaIgualIda: false, recorridos: { ida, vuelta },
+};
+
+const centro: [number, number] = [8.597, -71.145];
+const milla: [number, number] = [8.63, -71.133];
+const chorros: Tramo = {
+  id: idMock(21), codigo: 1, nombre: "Centro – Chorros de Milla", km: 5, color: "#0369A1",
+  tarifaManual: null, tarifaCompleta: 20000, precios: { general: 20000, estudiante: 10000, exonerado: 10000 },
+  vueltaIgualIda: true,
+  recorridos: {
+    ida: { sentido: "ida", desde: "Centro", hasta: "Chorros de Milla", trazo: [centro, milla], paradas: [] },
+    vuelta: { sentido: "vuelta", desde: "Chorros de Milla", hasta: "Centro", trazo: [milla, centro], paradas: [] },
+  },
+};
+
+export function lineasMock(ahora = Date.now()): Linea[] {
+  const hasta = new Date(ahora + 2 * 60 * 60_000).toISOString();
+  return [
+    { id: idMock(1), codigo: 1, nombre: "Chorros de Milla", tipo: "urbana", color: chorros.color, tramos: [chorros] },
+    {
+      id: idMock(3), codigo: 3, nombre: "Mérida – Ejido", tipo: "suburbana", color: ejido.color,
+      tramos: [{
+        ...ejido,
+        recorridos: {
+          ida: {
+            ...ida,
+            paradas: [
+              parada(101, "ida", "Centro", centro),
+              { ...parada(102, "ida", "Av. Las Américas", [8.58, -71.17]), suspendida: { motivo: "Obras", hasta } },
+              {
+                ...parada(103, "ida", "Parada provisional", [8.568, -71.195]), tipo: "provisional",
+                provisional: { motivo: "Desvío por obras", hasta, creadaPor: "chofer" },
+              },
+            ],
+          },
+          vuelta: { ...vuelta, paradas: [parada(104, "vuelta", "Ejido", [8.547, -71.24])] },
+        },
+      }],
+    },
+  ];
+}
+
+export function unidadesEnVivoMock(ahora = Date.now()): UnidadEnVivo[] {
+  const base: UnidadEnVivo = {
+    unidadCodigo: 102, placa: "AC456EF", lineaCodigo: 3, tramoCodigo: 1, sentido: "ida", hacia: ida.hasta,
+    estado: "en_ruta", salidaEstimadaEn: null, finJornadaHasta: null, chofer: { nombre: "Luis Chofer" },
+    ubicacion: { lat: 8.597, lng: -71.145, actualizadoEn: new Date(ahora).toISOString() },
+  };
+  return [
+    base,
+    { ...base, unidadCodigo: 103, placa: "AB123CD", sentido: "vuelta", hacia: vuelta.hasta, ubicacion: null },
+    { ...base, unidadCodigo: 104, placa: "AD456EF", estado: "en_parada", salidaEstimadaEn: new Date(ahora + 600_000).toISOString() },
+    { ...base, unidadCodigo: 105, placa: "AE456EF", estado: "en_parada" },
+    {
+      ...base, unidadCodigo: 106, placa: "AF456EF", estado: "fin_de_jornada", ubicacion: null, chofer: null,
+      finJornadaHasta: new Date(ahora + 12 * 60 * 60_000).toISOString(),
+    },
+  ];
+}
+
+export function tramoEnVivoMock(lineaCodigo: number, tramoCodigo: number, ahora = Date.now()): TramoEnVivo | null {
+  const linea = lineasMock(ahora).find(({ codigo }) => codigo === lineaCodigo);
+  const tramo = linea?.tramos.find(({ codigo }) => codigo === tramoCodigo);
+  if (!linea || !tramo) return null;
+  const unidades = unidadesEnVivoMock(ahora).filter((u) => u.lineaCodigo === lineaCodigo && u.tramoCodigo === tramoCodigo);
+  return {
+    linea: { codigo: linea.codigo, nombre: linea.nombre, color: linea.color },
+    tramo,
+    unidades,
+    enRuta: unidades.filter((u) => u.estado === "en_ruta").length,
+    enParada: unidades.filter((u) => u.estado === "en_parada").length,
+  };
+}
+
+export function tarifasMock(ahora = Date.now()): { tabulador: Tabulador; proximo: Tabulador } {
+  const tabulador: Tabulador = {
+    id: idMock(301), fuente: "Gaceta de prueba", vigenteDesde: new Date(ahora - 86_400_000).toISOString(),
+    urbanoMinimo: 20000, suburbano: [{ hastaKm: 10, monto: 28000 }, { hastaKm: 100, monto: 99000 }],
+    descuentos: { general: 0, estudiante: 0.5, exonerado: 0.5 }, recargoDomingoFeriado: 0,
+  };
+  const proximo = {
+    ...tabulador, id: idMock(302), vigenteDesde: new Date(ahora + 7 * 86_400_000).toISOString(), urbanoMinimo: 25000,
+  };
+  return { tabulador, proximo };
+}

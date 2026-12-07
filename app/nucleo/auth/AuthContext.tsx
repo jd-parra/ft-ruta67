@@ -1,28 +1,45 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { login as loginApi, registrar as registrarApi, type Credenciales, type DatosRegistro } from "@nucleo/api/authApi";
+import { login as loginApi, loginGoogle, registrar as registrarApi, type Credenciales, type DatosRegistro } from "@nucleo/api/authApi";
 import { setAuthToken, setOnUnauthorized } from "@nucleo/api/client";
+import { actualizarPerfil, guardarTramos, obtenerOnboarding, omitirPaso } from "@nucleo/api/perfilApi";
+import { USE_MOCKS } from "@nucleo/config";
+import type { CuentaMock } from "@nucleo/mocks/v3/auth";
 import { desconectarSocket } from "@nucleo/realtime/socket";
 import type { Sesion } from "@nucleo/types/auth";
+import type { DatosPerfil, PasoOnboarding, SesionV3 } from "@nucleo/types/authV3";
+import type { TramoGuardado } from "@nucleo/types/lineas";
 import { detenerTurnoSegundoPlano } from "@nucleo/ubicacion/turnoSegundoPlano";
-import { borrarSesion, guardarSesion, leerSesion } from "./tokenStorage";
+import { obtenerIdTokenGoogle, salirDeGoogle } from "./google";
+import { resolverPasoMock } from "./onboarding";
+import { borrarSesion, guardarSesion, leerSesion, type SesionApp } from "./tokenStorage";
+
+type AccionOnboarding =
+  | { paso: PasoOnboarding; omitir: true }
+  | { paso: "ubicacion" | "categoria"; perfil: DatosPerfil }
+  | { paso: "tramos"; tramos: TramoGuardado[] };
 
 interface AuthValue {
-  sesion: Sesion | null;
+  sesion: SesionApp | null;
   cargando: boolean;
   login: (c: Credenciales) => Promise<void>;
   registrar: (d: DatosRegistro) => Promise<void>;
+  entrarConGoogle: (cuentaMock?: CuentaMock) => Promise<void>;
+  resolverOnboarding: (accion: AccionOnboarding) => Promise<void>;
+  recargarOnboarding: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+export function esSesionV3(sesion: SesionApp | null): sesion is SesionV3 {
+  return sesion !== null && "version" in sesion && sesion.version === 3;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [sesion, setSesion] = useState<SesionApp | null>(null);
   const [cargando, setCargando] = useState(true);
 
-  // También al recibir un 401. El socket se corta (contrato v3 §5) y el turno en segundo plano se apaga:
-  // si no, la tarea seguiría enviando la ubicación de una sesión cerrada.
-  const logout = useCallback(async () => {
+  const limpiarSesion = useCallback(async () => {
     setAuthToken(null);
     setSesion(null);
     desconectarSocket();
@@ -30,30 +47,77 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    setOnUnauthorized(() => void logout());
+    let activo = true;
+    setOnUnauthorized(() => void limpiarSesion().catch(() => undefined));
     leerSesion()
       .then((s) => {
-        if (s) {
+        if (activo && s) {
           setAuthToken(s.token);
           setSesion(s);
         }
       })
-      .finally(() => setCargando(false));
-    return () => setOnUnauthorized(null);
-  }, [logout]);
+      .catch(() => undefined)
+      .finally(() => activo && setCargando(false));
+    return () => {
+      activo = false;
+      setOnUnauthorized(null);
+    };
+  }, [limpiarSesion]);
 
-  const iniciar = useCallback(async (s: Sesion) => {
+  const iniciar = useCallback(async (s: Sesion | SesionV3) => {
+    await guardarSesion(s);
     setAuthToken(s.token);
     setSesion(s);
-    await guardarSesion(s);
   }, []);
 
   const login = useCallback(async (c: Credenciales) => iniciar(await loginApi(c)), [iniciar]);
   const registrar = useCallback(async (d: DatosRegistro) => iniciar(await registrarApi(d)), [iniciar]);
 
+  const entrarConGoogle = useCallback(async (cuentaMock?: CuentaMock) => {
+    const idToken = USE_MOCKS ? "" : await obtenerIdTokenGoogle();
+    if (idToken === null) return;
+    const respuesta = await loginGoogle(idToken, cuentaMock);
+    await iniciar({ ...respuesta, version: 3 });
+  }, [iniciar]);
+
+  const recargarOnboarding = useCallback(async () => {
+    if (!esSesionV3(sesion) || USE_MOCKS) return;
+    const onboarding = await obtenerOnboarding();
+    await iniciar({ ...sesion, usuario: { ...sesion.usuario, onboarding } });
+  }, [iniciar, sesion]);
+
+  const resolverOnboarding = useCallback(async (accion: AccionOnboarding) => {
+    if (!esSesionV3(sesion)) return;
+    if (USE_MOCKS) {
+      const actualizada = "omitir" in accion
+        ? resolverPasoMock(sesion, accion.paso, "omitido")
+        : "tramos" in accion
+          ? resolverPasoMock(sesion, accion.paso, "listo", undefined, accion.tramos)
+          : resolverPasoMock(sesion, accion.paso, "listo", accion.perfil);
+      await iniciar(actualizada);
+      return;
+    }
+    let usuario = sesion.usuario;
+    if ("omitir" in accion) {
+      usuario = { ...usuario, onboarding: await omitirPaso(accion.paso) };
+    } else if ("tramos" in accion) {
+      await guardarTramos(accion.tramos);
+      usuario = { ...usuario, onboarding: await obtenerOnboarding() };
+    } else {
+      usuario = await actualizarPerfil(accion.perfil);
+      if (!usuario.onboarding) usuario = { ...usuario, onboarding: await obtenerOnboarding() };
+    }
+    await iniciar({ ...sesion, usuario });
+  }, [iniciar, sesion]);
+
+  const logout = useCallback(async () => {
+    await limpiarSesion();
+    if (esSesionV3(sesion) && !USE_MOCKS) await salirDeGoogle().catch(() => undefined);
+  }, [limpiarSesion, sesion]);
+
   const value = useMemo(
-    () => ({ sesion, cargando, login, registrar, logout }),
-    [sesion, cargando, login, registrar, logout]
+    () => ({ sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, logout }),
+    [sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -24,8 +24,4 @@ export async function cobrosDelDia(dia: Date): Promise<CobrosDelDia> {
   return (await api.get<CobrosDelDia>("/recolector/cobros", { params: rangoDelDia(dia) })).data;
 }
 
-/** POST /ubicaciones (cada 30 s mientras está «En turno»). */
-export async function enviarUbicacion(lat: number, lng: number): Promise<void> {
-  if (USE_MOCKS) return;
-  await api.post("/ubicaciones", { lat, lng });
-}
+export { enviarUbicacion } from "./ubicacionesApi";

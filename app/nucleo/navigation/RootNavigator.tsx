@@ -5,19 +5,18 @@ import { createBottomTabNavigator, type BottomTabNavigationOptions } from "@reac
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@componentes/atoms/AppText";
 import { Boton } from "@componentes/atoms/Boton";
-import { useAuth } from "@nucleo/auth/AuthContext";
+import { esSesionV3, useAuth } from "@nucleo/auth/AuthContext";
+import { siguientePaso } from "@nucleo/auth/onboarding";
+import { AUTH_GOOGLE, PAGOS_V2 } from "@nucleo/config";
+import { TurnoScreen } from "@pantallas/recolector/TurnoScreen";
 import { colors } from "@nucleo/theme";
 import { TurnoProvider } from "@hooks/useTurno";
+import { GoogleScreen } from "@pantallas/auth/GoogleScreen";
+import { OnboardingScreen } from "@pantallas/auth/OnboardingScreen";
 import { LoginScreen } from "@pantallas/auth/LoginScreen";
 import { RegistroScreen } from "@pantallas/auth/RegistroScreen";
 import { MapaScreen } from "@pantallas/comunes/MapaScreen";
-import { HistorialScreen } from "@pantallas/pasajero/HistorialScreen";
 import { InicioScreen } from "@pantallas/pasajero/InicioScreen";
-import { PagarScreen } from "@pantallas/pasajero/PagarScreen";
-import { RecargarScreen } from "@pantallas/pasajero/RecargarScreen";
-import { CobrarScreen } from "@pantallas/recolector/CobrarScreen";
-import { CobrosHoyScreen } from "@pantallas/recolector/CobrosHoyScreen";
-import { MiLineaScreen } from "@pantallas/recolector/MiLineaScreen";
 import type { AuthStackParams, PasajeroStackParams, PasajeroTabsParams, RecolectorTabsParams } from "./types";
 
 const AuthStack = createNativeStackNavigator<AuthStackParams>();
@@ -33,6 +32,7 @@ const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
   Cobrar: ["scan-circle", "scan-circle-outline"],
   CobrosHoy: ["receipt", "receipt-outline"],
   MiLinea: ["bus", "bus-outline"],
+  Turno: ["bus", "bus-outline"],
   Mapa: ["map", "map-outline"],
 };
 
@@ -51,9 +51,15 @@ const opcionesTabs = ({ route }: { route: { name: string } }): BottomTabNavigati
 function PasajeroTabsNavigator() {
   return (
     <PasajeroTabs.Navigator screenOptions={opcionesTabs}>
-      <PasajeroTabs.Screen name="Inicio" component={InicioScreen} />
-      <PasajeroTabs.Screen name="Pagar" component={PagarScreen} />
-      <PasajeroTabs.Screen name="Historial" component={HistorialScreen} />
+      {PAGOS_V2 ? (
+        <>
+          <PasajeroTabs.Screen name="Inicio" getComponent={() => (require("@pantallas/pasajero/InicioPagosV2Screen")).InicioPagosV2Screen} />
+          <PasajeroTabs.Screen name="Pagar" getComponent={() => (require("@pantallas/pasajero/PagarScreen")).PagarScreen} />
+          <PasajeroTabs.Screen name="Historial" getComponent={() => (require("@pantallas/pasajero/HistorialScreen")).HistorialScreen} />
+        </>
+      ) : (
+        <PasajeroTabs.Screen name="Inicio" component={InicioScreen} />
+      )}
       <PasajeroTabs.Screen name="Mapa" component={MapaScreen} />
     </PasajeroTabs.Navigator>
   );
@@ -63,7 +69,9 @@ function PasajeroNavigator() {
   return (
     <PasajeroStack.Navigator screenOptions={{ headerShown: false }}>
       <PasajeroStack.Screen name="Tabs" component={PasajeroTabsNavigator} />
-      <PasajeroStack.Screen name="Recargar" component={RecargarScreen} options={{ animation: "slide_from_bottom" }} />
+      {PAGOS_V2 && (
+        <PasajeroStack.Screen name="Recargar" getComponent={() => (require("@pantallas/pasajero/RecargarScreen")).RecargarScreen} options={{ animation: "slide_from_bottom" }} />
+      )}
     </PasajeroStack.Navigator>
   );
 }
@@ -73,9 +81,15 @@ function RecolectorNavigator() {
   return (
     <TurnoProvider>
       <RecolectorTabs.Navigator screenOptions={opcionesTabs}>
-        <RecolectorTabs.Screen name="Cobrar" component={CobrarScreen} />
-        <RecolectorTabs.Screen name="CobrosHoy" component={CobrosHoyScreen} options={{ title: "Cobros" }} />
-        <RecolectorTabs.Screen name="MiLinea" component={MiLineaScreen} options={{ title: "Mi línea" }} />
+        {PAGOS_V2 ? (
+          <>
+            <RecolectorTabs.Screen name="Cobrar" getComponent={() => (require("@pantallas/recolector/CobrarScreen")).CobrarScreen} />
+            <RecolectorTabs.Screen name="CobrosHoy" getComponent={() => (require("@pantallas/recolector/CobrosHoyScreen")).CobrosHoyScreen} options={{ title: "Cobros" }} />
+            <RecolectorTabs.Screen name="MiLinea" getComponent={() => (require("@pantallas/recolector/MiLineaScreen")).MiLineaScreen} options={{ title: "Mi línea" }} />
+          </>
+        ) : (
+          <RecolectorTabs.Screen name="Turno" component={TurnoScreen} />
+        )}
         <RecolectorTabs.Screen name="Mapa" component={MapaScreen} />
       </RecolectorTabs.Navigator>
     </TurnoProvider>
@@ -87,7 +101,7 @@ function SinAcceso() {
   const { logout } = useAuth();
   return (
     <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 12 }}>
-      <AppText>Esta cuenta es de la central. Usa el panel web.</AppText>
+      <AppText>Usa el panel web para entrar a esta cuenta.</AppText>
       <Boton titulo="Cerrar sesión" onPress={() => void logout()} secundario />
     </View>
   );
@@ -104,14 +118,28 @@ export function RootNavigator() {
     );
   }
 
+  const usuarioV3 = esSesionV3(sesion) ? sesion.usuario : null;
+  const mostrarOnboarding = usuarioV3?.rol === "pasajero" &&
+    (!usuarioV3.onboarding || Boolean(siguientePaso(usuarioV3.onboarding)));
+
   return (
     <NavigationContainer>
       {!sesion ? (
         <AuthStack.Navigator screenOptions={{ headerShown: false }}>
-          <AuthStack.Screen name="Login" component={LoginScreen} />
-          <AuthStack.Screen name="Registro" component={RegistroScreen} />
+          {AUTH_GOOGLE ? (
+            <AuthStack.Screen name="Google" component={GoogleScreen} />
+          ) : (
+            <>
+              <AuthStack.Screen name="Login" component={LoginScreen} />
+              <AuthStack.Screen name="Registro" component={RegistroScreen} />
+            </>
+          )}
         </AuthStack.Navigator>
-      ) : sesion.usuario.rol === "recolector" ? (
+      ) : mostrarOnboarding ? (
+        <AuthStack.Navigator screenOptions={{ headerShown: false }}>
+          <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />
+        </AuthStack.Navigator>
+      ) : sesion.usuario.rol === "recolector" || sesion.usuario.rol === "chofer" ? (
         <RecolectorNavigator />
       ) : sesion.usuario.rol === "pasajero" ? (
         <PasajeroNavigator />

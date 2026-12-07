@@ -122,11 +122,11 @@ Todo lo nativo va en **un único** `eas build --profile development --platform a
 **Lo que necesito del equipo** (Google Cloud Console, el mismo proyecto para la app y el panel):
 
 1. **Pantalla de consentimiento OAuth** configurada, con el nombre Ruta67 y el correo de soporte. Mientras esté en modo «prueba», solo entran los correos agregados como testers: hay que agregar los del equipo y los choferes del piloto, o publicarla.
-2. **Client ID de Android:** tipo «Android», paquete `com.beessync.pasaje` (`app.json:10`) y la **huella SHA-1** del keystore con que EAS firma el build.
+2. **Client ID de Android:** tipo «Android», paquete `com.ruta67.pasaje` (`app.json:10`) y la **huella SHA-1** del keystore con que EAS firma el build.
    - La SHA-1 sale de `eas credentials -p android` (perfil `development`). Hace falta acceso a la cuenta de Expo `josedev2004s-team` (`app.json:67`): si me dan acceso, la saco yo.
    - Si el build de producción o Google Play firman con otra llave, cada llave necesita su propio client ID de Android. Si no, Google responde `DEVELOPER_ERROR` en ese build.
 3. **Client ID web:** tipo «Aplicación web». La app lo usa como `webClientId` y el backend valida el `aud` del token contra él (`GOOGLE_CLIENT_ID_WEB`, `C:245`). El panel web usa el mismo.
-4. **Opcional, solo si se quiere push** (§2, `expo-notifications`): un proyecto de Firebase enlazado al mismo proyecto de Google Cloud, con la app Android `com.beessync.pasaje`, su `google-services.json` y la llave de FCM V1 cargada en EAS (`eas credentials`).
+4. **Opcional, solo si se quiere push** (§2, `expo-notifications`): un proyecto de Firebase enlazado al mismo proyecto de Google Cloud, con la app Android `com.ruta67.pasaje`, su `google-services.json` y la llave de FCM V1 cargada en EAS (`eas credentials`).
 
 Con el client ID web en `.env` y el de Android registrado (no va en la app: Google lo reconoce por el paquete y la SHA-1), el build queda listo.
 
@@ -170,12 +170,12 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 **Pantallas (§13 pasajero 1-2, `C:492-493`):**
 - **Entrar:** un botón «Continuar con Google». En modo mocks, el botón abre un selector de usuarios de prueba (pasajero nuevo, pasajero con onboarding completo, chofer, chofer sin unidad), así no hace falta el build nativo para avanzar.
 - **Onboarding paso a paso (§7.2, `C:251-278`):** una pantalla por paso, en el orden que manda el backend:
-  - `telefono`, obligatorio;
+  - `telefono`, aplazado en esta etapa. El pasajero puede entrar a Inicio con Google aunque el teléfono siga pendiente. Se pedirá antes de reportar un pago móvil (Etapa 7). **Ojo: el contrato todavía lo marca obligatorio en el onboarding (`C:268`, `C:276`, `C:573`). Es una decisión provisional de la app; hay que retomarla con el equipo y cambiar el contrato o volver a pedirlo aquí**;
   - `ubicacion`, con el permiso de ubicación o el pin del mapa, que ya existe;
   - `tramos`, con los tramos sugeridos cerca de la ubicación;
   - `categoria`, reusando `SelectorCategoria`.
 
-  Cada paso explica para qué sirve y los opcionales tienen «Ahora no». Mientras `completo` sea `false`, al abrir la app se vuelve al primer paso pendiente.
+  Cada paso explica para qué sirve y los opcionales tienen «Ahora no». Al reabrir la app se recuperan la sesión y el progreso del onboarding. En esta etapa, tener `telefono` pendiente no bloquea Inicio, aunque el backend devuelva `completo: false`.
 - **Rutas por rol** en `RootNavigator.tsx`: `pasajero` y `chofer`. `admin_linea` y `central` siguen en «usa el panel web» (con el `403 SIN_ACCESO` que corresponda).
 - `LoginScreen` y `RegistroScreen` se reemplazan (1.B), salvo que se apruebe el respaldo con clave.
 
@@ -188,8 +188,8 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 **Mocks o API:** todo con mocks. La entrada real con Google necesita el dev build y las credenciales.
 
 **Terminada cuando:**
-- Con mocks, un pasajero nuevo pasa por los 4 pasos, puede saltar los opcionales y no puede saltar `telefono`.
-- Al reabrir con un paso pendiente, la app vuelve a ese paso.
+- Con mocks, un pasajero nuevo entra con Google y puede abrir Inicio sin registrar su teléfono. Los pasos opcionales del onboarding ofrecen «Ahora no».
+- Al reabrir la app, se recuperan la sesión y el progreso del onboarding sin exigir el teléfono.
 - Con el backend real y el build nuevo, un correo de Google entra, recibe su JWT y, si es chofer, cae en su modo.
 
 ### Etapa 3: Líneas, precios e Inicio · L · con mocks

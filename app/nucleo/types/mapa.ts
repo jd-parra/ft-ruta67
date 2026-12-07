@@ -30,7 +30,7 @@ export interface Parada {
   /** Solo fijas: hoy no se para aquí. */
   suspendida?: { motivo: string; hasta: string } | null;
   /** Solo provisionales: se vence sola en `hasta`. */
-  provisional?: { motivo: string; hasta: string; creadaPor: "chofer" | "recolector" | "central" } | null;
+  provisional?: { motivo: string; hasta: string; creadaPor: "chofer" | "recolector" | "admin_linea" | "central" } | null;
 }
 
 export interface Recorrido {
