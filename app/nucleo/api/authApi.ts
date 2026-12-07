@@ -1,4 +1,6 @@
 import { USE_MOCKS } from "@nucleo/config";
+import { sesionGoogleMock, type CuentaMock } from "@nucleo/mocks/v3/auth";
+import type { SesionGoogle } from "@nucleo/types/authV3";
 import type { Categoria, Sesion, Usuario } from "@nucleo/types/auth";
 import { api } from "./client";
 
@@ -64,4 +66,9 @@ export async function registrar(d: DatosRegistro): Promise<Sesion> {
   if (USE_MOCKS) return registroMock(d);
   const { data } = await api.post<Sesion>("/auth/registro", d);
   return data;
+}
+
+export async function loginGoogle(idToken: string, cuentaMock?: CuentaMock): Promise<SesionGoogle> {
+  if (USE_MOCKS) return sesionGoogleMock(cuentaMock ?? "pasajeroNuevo");
+  return (await api.post<SesionGoogle>("/auth/google", { idToken })).data;
 }

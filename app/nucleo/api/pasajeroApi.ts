@@ -1,9 +1,8 @@
 import { USE_MOCKS } from "@nucleo/config";
 import { listarRecibos, type ReciboLocal } from "@nucleo/almacen/recibos";
-import { billeteraMock, LINEAS_MOCK, movimientosMock, recargarMock, VIAJES_MOCK } from "@nucleo/mocks/pasajero";
+import { billeteraMock, movimientosMock, recargarMock, VIAJES_MOCK } from "@nucleo/mocks/pasajero";
 import type { Categoria } from "@nucleo/types/auth";
 import type { Billetera, BoletoEmitido, Movimiento, Recarga } from "@nucleo/types/billetera";
-import type { Linea } from "@nucleo/types/paquete";
 import { api } from "./client";
 
 // La categoría solo la usan los mocks (el backend la saca del token).
@@ -36,11 +35,7 @@ export async function listarMovimientos(limite = 20): Promise<Movimiento[]> {
   return (await api.get<Movimiento[]>("/movimientos", { params: { limite } })).data;
 }
 
-/** GET /lineas: para mostrar el nombre de la línea y del tramo en el historial. */
-export async function obtenerLineas(): Promise<Linea[]> {
-  if (USE_MOCKS) return LINEAS_MOCK;
-  return (await api.get<Linea[]>("/lineas")).data;
-}
+export { obtenerLineas } from "./lineasV2Api";
 
 /** Viajes = recibos locales (paso 3 NFC). En mocks, si aún no hay ninguno, muestra unos de ejemplo. */
 export async function listarViajes(limite = 50): Promise<ReciboLocal[]> {

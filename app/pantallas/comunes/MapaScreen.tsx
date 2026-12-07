@@ -12,9 +12,10 @@ import { FilaLista } from "@componentes/molecules/FilaLista";
 import { MapaUnidades, mapaDisponible } from "@componentes/organisms/MapaUnidades";
 import { useMiUbicacion } from "@hooks/useMiUbicacion";
 import { useUnidadesMapa } from "@hooks/useUnidadesMapa";
-import { leerPaquete } from "@nucleo/almacen/paquete";
-import { obtenerLineas } from "@nucleo/api/pasajeroApi";
-import { useAuth } from "@nucleo/auth/AuthContext";
+import { obtenerLineas as obtenerLineasV2 } from "@nucleo/api/lineasV2Api";
+import { obtenerLineas } from "@nucleo/api/lineasApi";
+import { PAGOS_V2, USE_MOCKS } from "@nucleo/config";
+import { esSesionV3, useAuth } from "@nucleo/auth/AuthContext";
 import { paradasDeLinea, trazosDeLinea } from "@nucleo/mapa/recorridos";
 import { colors } from "@nucleo/theme";
 import type { TrazoRuta, UnidadMapa } from "@nucleo/types/mapa";
@@ -26,6 +27,7 @@ const TODAS = "Todas";
 export function MapaScreen() {
   const { sesion } = useAuth();
   const esPasajero = sesion?.usuario.rol === "pasajero";
+  const usuarioV3 = esSesionV3(sesion) ? sesion.usuario : null;
   const { unidades, error, recargar } = useUnidadesMapa();
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [filtro, setFiltro] = useState(TODAS);
@@ -36,16 +38,32 @@ export function MapaScreen() {
   // pedir nada al backend). El pasajero, todas las líneas para filtrar y ver qué bus le sirve.
   useEffect(() => {
     if (esPasajero) {
-      obtenerLineas().then(setLineas).catch(() => undefined);
+      if (usuarioV3 || (USE_MOCKS && !PAGOS_V2)) {
+        obtenerLineas()
+          .then((lista) => setLineas(lista.map((linea) => ({
+            ...linea,
+            tramos: linea.tramos.map(({ tarifaManual, ...tramo }) => ({
+              ...tramo, tarifaManual: tarifaManual ?? undefined, frecuencia: 0,
+            })),
+          }))))
+          .catch(() => undefined);
+      } else {
+        obtenerLineasV2().then(setLineas).catch(() => undefined);
+      }
       return;
     }
+    if (usuarioV3) {
+      setMiUnidad(usuarioV3.unidad?.codigo ?? null);
+      return;
+    }
+    const { leerPaquete } = require("@nucleo/almacen/paquete") as typeof import("@nucleo/almacen/paquete");
     leerPaquete()
       .then((p) => {
         setMiUnidad(p?.unidad.codigo ?? null);
         if (p) setLineas([p.linea]);
       })
       .catch(() => undefined);
-  }, [esPasajero]);
+  }, [esPasajero, usuarioV3]);
 
   const lineasVisibles = useMemo(() => lineas.filter((l) => filtro === TODAS || l.nombre === filtro), [lineas, filtro]);
   const trazos = useMemo<TrazoRuta[]>(() => lineasVisibles.flatMap(trazosDeLinea), [lineasVisibles]);

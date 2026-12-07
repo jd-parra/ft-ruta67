@@ -3,6 +3,9 @@ import { useFocusEffect } from "@react-navigation/native";
 import { mensajeDeError } from "@nucleo/api/errores";
 import { obtenerUnidadesMapa } from "@nucleo/api/mapaApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
+import { PAGOS_V2, USE_MOCKS } from "@nucleo/config";
+import { lineasMock } from "@nucleo/mocks/v3/lineas";
+import { crearSimuladorTramos } from "@nucleo/realtime/simuladorTramos";
 import { conectarSocket } from "@nucleo/realtime/socket";
 import type { UbicacionUnidad, UnidadMapa } from "@nucleo/types/mapa";
 
@@ -29,6 +32,23 @@ export function useUnidadesMapa() {
   useFocusEffect(
     useCallback(() => {
       void cargar();
+      if (!USE_MOCKS || PAGOS_V2) return;
+
+      const lineas = lineasMock();
+      const simulador = crearSimuladorTramos((evento) => {
+        if (evento.nombre !== "unidad:ubicacion") return;
+        const { unidadCodigo, placa, lineaCodigo, lat, lng, actualizadoEn } = evento.datos;
+        const linea = lineas.find((l) => l.codigo === lineaCodigo);
+        if (!linea) return;
+        const unidad = { unidadCodigo, placa, lineaNombre: linea.nombre, lat, lng, actualizadoEn };
+        setUnidades((prev) => [
+          ...(prev ?? []).filter((u) => u.unidadCodigo !== unidadCodigo),
+          unidad,
+        ]);
+      });
+      simulador.escuchar(lineas.flatMap((l) => l.tramos.map((t) => `${l.codigo}-${t.codigo}`)));
+      const id = setInterval(() => simulador.avanzar(), 3_000);
+      return () => clearInterval(id);
     }, [cargar])
   );
 

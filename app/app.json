@@ -7,7 +7,7 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "android": {
-      "package": "com.beessync.pasaje",
+      "package": "com.ruta67.pasaje",
       "permissions": [
         "android.permission.NFC"
       ],
@@ -20,6 +20,8 @@
       "expo-dev-client",
       "expo-secure-store",
       "expo-sqlite",
+      "expo-notifications",
+      "@react-native-google-signin/google-signin",
       [
         "expo-camera",
         {

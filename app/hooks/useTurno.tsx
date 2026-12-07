@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from "expo";
 import { mensajeDeError } from "@nucleo/api/errores";
 import { useAuth } from "@nucleo/auth/AuthContext";
 import { conectarSocket } from "@nucleo/realtime/socket";
-import { enviarUbicacion } from "@nucleo/api/recolectorApi";
+import { enviarUbicacion } from "@nucleo/api/ubicacionesApi";
 import {
   alReportar,
   detenerTurnoSegundoPlano,

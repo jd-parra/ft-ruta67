@@ -1,15 +1,21 @@
 import * as SecureStore from "expo-secure-store";
+import { AUTH_GOOGLE, USE_MOCKS } from "@nucleo/config";
 import type { Sesion } from "@nucleo/types/auth";
+import type { SesionV3 } from "@nucleo/types/authV3";
 
-const KEY = "ruta67.sesion";
+export type SesionApp = Sesion | SesionV3;
 
-export async function guardarSesion(sesion: Sesion) {
+const KEY = AUTH_GOOGLE
+  ? (USE_MOCKS ? "ruta67.sesion.google.mock" : "ruta67.sesion.google")
+  : "ruta67.sesion";
+
+export async function guardarSesion(sesion: SesionApp) {
   await SecureStore.setItemAsync(KEY, JSON.stringify(sesion));
 }
 
-export async function leerSesion(): Promise<Sesion | null> {
+export async function leerSesion(): Promise<SesionApp | null> {
   const raw = await SecureStore.getItemAsync(KEY);
-  return raw ? (JSON.parse(raw) as Sesion) : null;
+  return raw ? (JSON.parse(raw) as SesionApp) : null;
 }
 
 export async function borrarSesion() {

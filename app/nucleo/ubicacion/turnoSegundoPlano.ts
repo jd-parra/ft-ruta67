@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from "expo";
 import type { LocationObject } from "expo-location";
 import { setAuthToken } from "@nucleo/api/client";
 import { codigoDeError, mensajeDeError } from "@nucleo/api/errores";
-import { enviarUbicacion } from "@nucleo/api/recolectorApi";
+import { enviarUbicacion } from "@nucleo/api/ubicacionesApi";
 import { leerSesion } from "@nucleo/auth/tokenStorage";
 
 /**
