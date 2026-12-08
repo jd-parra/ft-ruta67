@@ -19,12 +19,12 @@ export function sesionGoogleMock(cuenta: CuentaMock): SesionGoogle {
     usuario.permisos = { ...PERMISOS_MOCK };
   } else {
     const pasos: Onboarding["pasos"] = [
-      { id: "telefono", obligatorio: true, estado: nuevo ? "pendiente" : "listo" },
+      { id: "telefono", obligatorio: false, estado: nuevo ? "pendiente" : "listo" },
       ...(["ubicacion", "tramos", "categoria"] as const).map((id) => ({
         id, obligatorio: false, estado: nuevo ? "pendiente" : "omitido",
       } as const)),
     ];
-    usuario.onboarding = { completo: !nuevo, pasos };
+    usuario.onboarding = { completo: !pasos.some((p) => p.obligatorio && p.estado === "pendiente"), pasos };
   }
   return { token: "mock-google-" + cuenta, usuario, nuevo };
 }

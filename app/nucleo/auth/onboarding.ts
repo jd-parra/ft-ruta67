@@ -1,10 +1,9 @@
 import type { DatosPerfil, Onboarding, PasoOnboarding, SesionV3 } from "../types/authV3";
 import type { Linea, TramoGuardado } from "../types/lineas";
 
+/** Primer paso pendiente, en el orden que manda el backend (§7.2). */
 export const siguientePaso = (onboarding?: Onboarding) =>
-  onboarding?.pasos.find((paso): paso is typeof paso & { id: Exclude<PasoOnboarding, "telefono"> } =>
-    paso.estado === "pendiente" && paso.id !== "telefono",
-  );
+  onboarding?.pasos.find((paso) => paso.estado === "pendiente");
 
 export function resolverPasoMock(
   sesion: SesionV3,
