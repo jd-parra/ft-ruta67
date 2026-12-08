@@ -170,7 +170,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 **Pantallas (§13 pasajero 1-2, `C:492-493`):**
 - **Entrar:** un botón «Continuar con Google». En modo mocks, el botón abre un selector de usuarios de prueba (pasajero nuevo, pasajero con onboarding completo, chofer, chofer sin unidad), así no hace falta el build nativo para avanzar.
 - **Onboarding paso a paso (§7.2, `C:251-278`):** una pantalla por paso, en el orden que manda el backend:
-  - `telefono`, aplazado en esta etapa. El pasajero puede entrar a Inicio con Google aunque el teléfono siga pendiente. Se pedirá antes de reportar un pago móvil (Etapa 7). **Ojo: el contrato todavía lo marca obligatorio en el onboarding (`C:268`, `C:276`, `C:573`). Es una decisión provisional de la app; hay que retomarla con el equipo y cambiar el contrato o volver a pedirlo aquí**;
+  - `telefono`, aplazado. El pasajero puede entrar a Inicio con Google aunque el teléfono siga pendiente. Se pedirá antes de reportar un pago móvil (Etapa 7). **Decidido el 2026-12-07: gana este criterio y el contrato ya lo dice (§7.2 y §16 de `CONTRATO_V3.md`)**;
   - `ubicacion`, con el permiso de ubicación o el pin del mapa, que ya existe;
   - `tramos`, con los tramos sugeridos cerca de la ubicación;
   - `categoria`, reusando `SelectorCategoria`.
