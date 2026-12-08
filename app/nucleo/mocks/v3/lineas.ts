@@ -67,13 +67,22 @@ export function lineasMock(ahora = Date.now()): Linea[] {
   ];
 }
 
-export function unidadesEnVivoMock(ahora = Date.now()): UnidadEnVivo[] {
+// Prueba de carga del mapa (plan v3, Etapa 3): EXPO_PUBLIC_MOCK_UNIDADES_EXTRA=45 suma 45 unidades en ruta
+// al tramo 3-1 (50 en total). El simulador las mueve todas; las de un mismo sentido van juntas.
+const UNIDADES_EXTRA = Math.max(0, Math.min(200, Number(process.env.EXPO_PUBLIC_MOCK_UNIDADES_EXTRA ?? 0) || 0));
+
+export function unidadesEnVivoMock(ahora = Date.now(), extra = UNIDADES_EXTRA): UnidadEnVivo[] {
   const base: UnidadEnVivo = {
     unidadCodigo: 102, placa: "AC456EF", lineaCodigo: 3, tramoCodigo: 1, sentido: "ida", hacia: ida.hasta,
     estado: "en_ruta", salidaEstimadaEn: null, finJornadaHasta: null, chofer: { nombre: "Luis Chofer" },
     ubicacion: { lat: 8.597, lng: -71.145, actualizadoEn: new Date(ahora).toISOString() },
   };
+  const extras = Array.from({ length: extra }, (_, i): UnidadEnVivo => ({
+    ...base, unidadCodigo: 500 + i, placa: `ZZ${String(i).padStart(3, "0")}ZZ`,
+    ...(i % 2 ? { sentido: "vuelta", hacia: vuelta.hasta } : {}),
+  }));
   return [
+    ...extras,
     base,
     { ...base, unidadCodigo: 103, placa: "AB123CD", sentido: "vuelta", hacia: vuelta.hasta, ubicacion: null },
     { ...base, unidadCodigo: 104, placa: "AD456EF", estado: "en_parada", salidaEstimadaEn: new Date(ahora + 600_000).toISOString() },
