@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useIsFocused } from "@react-navigation/native";
+import { useIsFocused, useRoute, type RouteProp } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@componentes/atoms/AppText";
 import { Boton } from "@componentes/atoms/Boton";
@@ -18,6 +18,7 @@ import { mensajeDeError } from "@nucleo/api/errores";
 import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
 import { USE_MOCKS } from "@nucleo/config";
+import type { PasajeroTabsParams } from "@nucleo/navigation/types";
 import { sinSenal } from "@nucleo/mapa/tramoEnVivo";
 import { claveGuardado, estaGuardado, guardadosConTramo } from "@nucleo/mapa/tramosGuardados";
 import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
@@ -67,6 +68,16 @@ export function InicioScreen() {
   }, [intentoLineas, cargarInicio]);
 
   // Al volver a Inicio (p. ej. desde Perfil) se actualizan los guardados y su «N en ruta», sin cambiar el tramo abierto.
+  // «Ver en Inicio» desde ¿A dónde vas?: abre ese tramo.
+  const abrir = useRoute<RouteProp<PasajeroTabsParams, "Inicio">>().params?.abrir;
+  useEffect(() => {
+    if (!abrir) return;
+    setElegido({ lineaCodigo: abrir.lineaCodigo, tramoCodigo: abrir.tramoCodigo });
+    setResaltada(null);
+    setErrorEstrella(null);
+    // `vez` cambia en cada toque.
+  }, [abrir?.vez]);
+
   const yaEnfocada = useRef(false);
   useEffect(() => {
     if (!enfocada) return;

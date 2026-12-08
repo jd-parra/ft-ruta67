@@ -18,6 +18,7 @@ import { OnboardingScreen } from "@pantallas/auth/OnboardingScreen";
 import { LoginScreen } from "@pantallas/auth/LoginScreen";
 import { RegistroScreen } from "@pantallas/auth/RegistroScreen";
 import { MapaScreen } from "@pantallas/comunes/MapaScreen";
+import { DestinoScreen } from "@pantallas/pasajero/DestinoScreen";
 import { InicioScreen } from "@pantallas/pasajero/InicioScreen";
 import { PerfilScreen } from "@pantallas/pasajero/PerfilScreen";
 import type {
@@ -48,6 +49,7 @@ const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
   MiUnidad: ["bus", "bus-outline"],
   Mapa: ["map", "map-outline"],
   Precios: ["pricetags", "pricetags-outline"],
+  Destino: ["navigate-circle", "navigate-circle-outline"],
   Perfil: ["person-circle", "person-circle-outline"],
 };
 
@@ -75,6 +77,7 @@ function PasajeroTabsNavigator() {
       ) : (
         <>
           <PasajeroTabs.Screen name="Inicio" component={InicioScreen} />
+          <PasajeroTabs.Screen name="Destino" component={DestinoScreen} options={{ title: "¿A dónde vas?" }} />
           <PasajeroTabs.Screen name="Precios" getComponent={() => (require("@pantallas/pasajero/PreciosScreen")).PreciosScreen} />
         </>
       )}
