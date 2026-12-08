@@ -35,9 +35,18 @@ interface Props {
    * quien usa el mapa decide si lo guarda en `punto` (el pin se mueve en el acto igual).
    */
   onElegirPunto?: (p: Punto) => void;
+  /** Color de todas las unidades (el del tramo abierto). Sin él, un color por línea. */
+  colorUnidades?: string;
+  /**
+   * Unidad tocada (en el mapa o en una caja): se pinta de otro color y el mapa la centra.
+   * `vez` cambia en cada toque, para volver a centrarla aunque ya estuviera resaltada.
+   */
+  resaltada?: { codigo: number; vez: number } | null;
+  /** Al tocar una unidad en el mapa. */
+  onTocarUnidad?: (codigo: number) => void;
 }
 
-type MensajeMapa = { tipo: "listo" } | { tipo: "punto"; lat: number; lng: number };
+type MensajeMapa = { tipo: "listo" } | { tipo: "punto"; lat: number; lng: number } | { tipo: "unidad"; codigo: number };
 
 /** Mapa Leaflet (incluido en la app, teselas de OpenStreetMap sin clave) dentro de un WebView. */
 export function MapaUnidades({
@@ -49,6 +58,9 @@ export function MapaUnidades({
   miUbicacion = null,
   punto = null,
   onElegirPunto,
+  colorUnidades,
+  resaltada = null,
+  onTocarUnidad,
 }: Props) {
   const WebView = useRef(cargarWebView()).current;
   const web = useRef<WebViewType>(null);
@@ -56,6 +68,8 @@ export function MapaUnidades({
   const enfoqueAplicado = useRef<string | undefined>(undefined);
   const alElegir = useRef(onElegirPunto);
   alElegir.current = onElegirPunto;
+  const alTocarUnidad = useRef(onTocarUnidad);
+  alTocarUnidad.current = onTocarUnidad;
   const eligiendo = onElegirPunto != null;
 
   const js = (codigo: string) => web.current?.injectJavaScript(`${codigo}; true;`);
@@ -64,8 +78,14 @@ export function MapaUnidades({
     if (!listo) return;
     const ajustar = enfoque !== enfoqueAplicado.current;
     enfoqueAplicado.current = enfoque;
-    js(`window.actualizar(${JSON.stringify(unidades)}, ${ajustar}, ${JSON.stringify(miUnidad)})`);
-  }, [listo, unidades, enfoque, miUnidad]);
+    js(`window.actualizar(${JSON.stringify(unidades)}, ${ajustar}, ${JSON.stringify(miUnidad)}, ${JSON.stringify(colorUnidades ?? null)})`);
+  }, [listo, unidades, enfoque, miUnidad, colorUnidades]);
+
+  // Después de `actualizar`: el marcador de la unidad ya existe cuando se centra.
+  useEffect(() => {
+    if (!listo) return;
+    js(`window.resaltar(${JSON.stringify(resaltada?.codigo ?? null)}, true)`);
+  }, [listo, resaltada?.codigo, resaltada?.vez]);
 
   // Los recorridos van antes que las unidades: el encuadre de las unidades (si hay) manda.
   const enfoqueTrazos = useRef<string | undefined>(undefined);
@@ -127,6 +147,7 @@ export function MapaUnidades({
     }
     if (m.tipo === "listo") setListo(true);
     else if (m.tipo === "punto") alElegir.current?.({ lat: m.lat, lng: m.lng });
+    else if (m.tipo === "unidad") alTocarUnidad.current?.(m.codigo);
   };
 
   return (
@@ -161,6 +182,9 @@ function BotonMapa({ icono, etiqueta, onPress }: { icono: keyof typeof Ionicons.
 // Morado de la marca para los recorridos sin color propio (mismo que el panel).
 const COLOR_TRAZO = "#7C3AED";
 
+// Unidad tocada: naranja, para que se distinga del morado de los recorridos.
+const COLOR_RESALTADO = "#EA580C";
+
 // Un color fijo por línea (por nombre, que es lo que trae /mapa/unidades del v2).
 const COLORES_LINEA = ["#6D28D9", "#0E7490", "#C2410C", "#15803D", "#BE185D", "#1D4ED8", "#A16207"];
 
@@ -179,6 +203,9 @@ const HTML = `<!doctype html>
   .bus svg { width: 16px; height: 16px; fill: #fff; }
   .mia .bus { width: 40px; height: 40px; border-width: 4px; box-shadow: 0 0 0 4px rgba(109,40,217,.35), 0 1px 6px rgba(0,0,0,.4); }
   .mia { transform: translate(-20px, -20px); }
+  .resaltada .bus { width: 40px; height: 40px; border-width: 4px; background: ${COLOR_RESALTADO} !important; box-shadow: 0 0 0 5px rgba(234,88,12,.35), 0 1px 6px rgba(0,0,0,.4); }
+  .resaltada { transform: translate(-20px, -20px); }
+  .resaltada .etiqueta { border: 2px solid ${COLOR_RESALTADO}; }
   .etiqueta { background: #fff; border-radius: 10px; padding: 3px 8px; box-shadow: 0 1px 4px rgba(0,0,0,.2); font: 12px -apple-system, Roboto, sans-serif; color: ${colors.texto}; line-height: 1.25; }
   .etiqueta b { display: block; }
   .yo { width: 18px; height: 18px; border-radius: 50%; background: #2563EB; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(37,99,235,.25); box-sizing: border-box; }
@@ -258,9 +285,12 @@ const HTML = `<!doctype html>
   var marcadores = {};
   var datos = {};
   var miUnidad = null;
+  var resaltada = null;
+  var colorFijo = null;
   var yo = null;
 
   function colorDe(nombre) {
+    if (colorFijo) return colorFijo;
     var h = 0;
     for (var i = 0; i < nombre.length; i++) h = (h * 31 + nombre.charCodeAt(i)) >>> 0;
     return COLORES[h % COLORES.length];
@@ -272,9 +302,10 @@ const HTML = `<!doctype html>
   }
   function icono(u) {
     var mia = u.unidadCodigo === miUnidad;
+    var marcada = u.unidadCodigo === resaltada;
     return L.divIcon({
       className: '', iconSize: null,
-      html: '<div class="unidad' + (mia ? ' mia' : '') + '">' +
+      html: '<div class="unidad' + (mia ? ' mia' : '') + (marcada ? ' resaltada' : '') + '">' +
             '<div class="bus" style="background:' + colorDe(u.lineaNombre) + '">' + BUS + '</div>' +
             '<div class="etiqueta"><b>' + (mia ? 'Tu unidad' : esc(u.placa)) + '</b>' + esc(u.lineaNombre) + '</div></div>'
     });
@@ -299,9 +330,12 @@ const HTML = `<!doctype html>
     m._anim = requestAnimationFrame(paso);
   }
 
-  window.actualizar = function (unidades, ajustar, codigoMiUnidad) {
-    var cambioMia = codigoMiUnidad !== miUnidad;
+  function zIndice(codigo) { return codigo === resaltada ? 1500 : codigo === miUnidad ? 1000 : 0; }
+
+  window.actualizar = function (unidades, ajustar, codigoMiUnidad, color) {
+    var cambioMia = codigoMiUnidad !== miUnidad || color !== colorFijo;
     miUnidad = codigoMiUnidad;
+    colorFijo = color;
     var vivas = {};
     unidades.forEach(function (u) {
       vivas[u.unidadCodigo] = true;
@@ -311,11 +345,12 @@ const HTML = `<!doctype html>
       if (m) {
         mover(m, [u.lat, u.lng]);
         if (cambioMia || !previo || previo.placa !== u.placa || previo.lineaNombre !== u.lineaNombre) m.setIcon(icono(u));
-        if (cambioMia) m.setZIndexOffset(u.unidadCodigo === miUnidad ? 1000 : 0);
+        if (cambioMia) m.setZIndexOffset(zIndice(u.unidadCodigo));
         m.setPopupContent(detalle(u));
       } else {
-        m = L.marker([u.lat, u.lng], { icon: icono(u), zIndexOffset: u.unidadCodigo === miUnidad ? 1000 : 0 }).addTo(mapa);
+        m = L.marker([u.lat, u.lng], { icon: icono(u), zIndexOffset: zIndice(u.unidadCodigo) }).addTo(mapa);
         m.bindPopup(detalle(u));
+        m.on('click', function () { avisar({ tipo: 'unidad', codigo: u.unidadCodigo }); });
         // El "hace cuánto" se calcula al abrir, no cuando llegó el dato.
         m.on('popupopen', function () { m.setPopupContent(detalle(datos[u.unidadCodigo])); });
         marcadores[u.unidadCodigo] = m;
@@ -327,6 +362,18 @@ const HTML = `<!doctype html>
     if (ajustar && unidades.length) {
       mapa.fitBounds(unidades.map(function (u) { return [u.lat, u.lng]; }), { padding: [60, 60], maxZoom: 15 });
     }
+  };
+
+  // Unidad tocada: otro color, encima de las demás y, si se pide, centrada.
+  window.resaltar = function (codigo, centrar) {
+    var anterior = resaltada;
+    resaltada = codigo;
+    [anterior, codigo].forEach(function (c) {
+      var m = c === null ? null : marcadores[c];
+      if (m && datos[c]) { m.setIcon(icono(datos[c])); m.setZIndexOffset(zIndice(c)); }
+    });
+    var m = codigo === null ? null : marcadores[codigo];
+    if (centrar && m) mapa.setView(m.getLatLng(), Math.max(mapa.getZoom(), 15));
   };
 
   // Pin para elegir un punto: con el modo activo, tocar el mapa lo pone y se puede arrastrar.

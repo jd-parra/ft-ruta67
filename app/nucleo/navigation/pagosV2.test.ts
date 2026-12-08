@@ -66,10 +66,11 @@ function montarNavegacion(pagosV2: boolean, rol: string | null, google?: CuentaM
   return { pantallas, cargadas };
 }
 
-test("apagado: pasajero abre Inicio y Mapa; chofer abre Turno y Mapa", () => {
+test("apagado: pasajero abre Inicio, Precios y Mapa; chofer abre Turno y Mapa", () => {
   const pasajero = montarNavegacion(false, "pasajero");
   const chofer = montarNavegacion(false, "recolector");
-  assert.deepEqual([...pasajero.pantallas.keys()], ["Tabs", "Inicio", "Mapa"]);
+  assert.deepEqual([...pasajero.pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
+  assert.equal(pasajero.pantallas.get("Precios")?.getComponent?.(), "PreciosScreen");
   assert.deepEqual([...chofer.pantallas.keys()], ["Turno", "Mapa"]);
   for (const { cargadas } of [pasajero, chofer]) {
     assert.ok(cargadas.every((path) => !/InicioPagosV2|Recargar|Pagar|Historial|Cobrar|CobrosHoy|MiLinea/.test(path)));
@@ -118,7 +119,7 @@ test("Google y onboarding se abren según el estado de la cuenta y el rol", () =
   for (const cuenta of ["pasajeroNuevo", "soloTelefono"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Onboarding"]);
   }
-  assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Mapa"]);
+  assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
   for (const cuenta of ["chofer", "choferSinUnidad"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Turno", "Mapa"]);
   }

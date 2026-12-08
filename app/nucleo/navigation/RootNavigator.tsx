@@ -34,6 +34,7 @@ const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
   MiLinea: ["bus", "bus-outline"],
   Turno: ["bus", "bus-outline"],
   Mapa: ["map", "map-outline"],
+  Precios: ["pricetags", "pricetags-outline"],
 };
 
 const opcionesTabs = ({ route }: { route: { name: string } }): BottomTabNavigationOptions => ({
@@ -58,7 +59,10 @@ function PasajeroTabsNavigator() {
           <PasajeroTabs.Screen name="Historial" getComponent={() => (require("@pantallas/pasajero/HistorialScreen")).HistorialScreen} />
         </>
       ) : (
-        <PasajeroTabs.Screen name="Inicio" component={InicioScreen} />
+        <>
+          <PasajeroTabs.Screen name="Inicio" component={InicioScreen} />
+          <PasajeroTabs.Screen name="Precios" getComponent={() => (require("@pantallas/pasajero/PreciosScreen")).PreciosScreen} />
+        </>
       )}
       <PasajeroTabs.Screen name="Mapa" component={MapaScreen} />
     </PasajeroTabs.Navigator>
