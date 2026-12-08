@@ -1,12 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
 import type { LocationObject } from "expo-location";
 import { setAuthToken } from "@nucleo/api/client";
-import { codigoDeError, mensajeDeError } from "@nucleo/api/errores";
-import { enviarUbicacion } from "@nucleo/api/ubicacionesApi";
+import { enviarUbicacion } from "@nucleo/api/choferApi";
 import { leerSesion } from "@nucleo/auth/tokenStorage";
+import { esSinTurno, motivoDeSinTurno } from "./cierreTurno";
 
 /**
- * Ubicación del turno con el teléfono bloqueado (contrato v3 §7 y §13): una tarea de expo-task-manager
+ * Ubicación del turno con el teléfono bloqueado (contrato v3 §8.5 y §13): arranca después de POST /turno: una tarea de expo-task-manager
  * con servicio en primer plano en Android (la notificación fija «En turno»). Sin esto, la unidad queda
  * "sin señal" a los 5 min de bloquear el teléfono y "fuera de servicio" a los 20.
  *
@@ -41,7 +41,7 @@ const avisar = (r: ReporteTurno) => oyentes.forEach((fn) => fn(r));
  * Contrato v3 §8.5: sin turno abierto, POST /ubicaciones responde 409 SIN_TURNO. Pasa si el backend
  * cerró el turno a los 20 min sin señal, o si se terminó desde otro lado. Seguir enviando no sirve.
  */
-export const esSinTurno = (e: unknown) => codigoDeError(e) === "SIN_TURNO";
+export { esSinTurno };
 
 /** Se llama una vez al arrancar (index.ts), fuera de React: Android puede despertar la tarea sin la app abierta. */
 export function registrarTareaUbicacion() {
@@ -72,7 +72,7 @@ export function registrarTareaUbicacion() {
       }
       if (esSinTurno(e)) {
         await detenerTurnoSegundoPlano();
-        avisar({ turnoTerminado: mensajeDeError(e, "Tu turno se cerró. Vuelve a empezarlo para aparecer en el mapa.") });
+        avisar({ turnoTerminado: motivoDeSinTurno(e) });
         return;
       }
       avisar({ error: "No se pudo enviar tu ubicación. Revisa la conexión; se reintenta en 30 s." });
@@ -107,7 +107,7 @@ export async function iniciarTurnoSegundoPlano(): Promise<ResultadoInicio> {
     showsBackgroundLocationIndicator: true,
     foregroundService: {
       notificationTitle: "Ruta67 · En turno",
-      notificationBody: "Tu unidad aparece en el mapa. Desactiva «En turno» en la app al terminar.",
+      notificationBody: "Tu unidad aparece en el mapa. Al terminar, toca «Fuera de servicio» en la app.",
       notificationColor: "#6D28D9",
       killServiceOnDestroy: false,
     },

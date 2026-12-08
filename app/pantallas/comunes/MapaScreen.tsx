@@ -11,17 +11,26 @@ import { EstadoCargando, EstadoVacio } from "@componentes/molecules/EstadoVacio"
 import { FilaLista } from "@componentes/molecules/FilaLista";
 import { MapaUnidades, mapaDisponible } from "@componentes/organisms/MapaUnidades";
 import { useMiUbicacion } from "@hooks/useMiUbicacion";
+import { useTurnoOpcional } from "@hooks/useTurno";
 import { useUnidadesMapa } from "@hooks/useUnidadesMapa";
 import { obtenerLineas as obtenerLineasV2 } from "@nucleo/api/lineasV2Api";
 import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { PAGOS_V2, USE_MOCKS } from "@nucleo/config";
 import { esSesionV3, useAuth } from "@nucleo/auth/AuthContext";
+import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
 import { paradasDeLinea, trazosDeLinea } from "@nucleo/mapa/recorridos";
 import { colors } from "@nucleo/theme";
 import type { TrazoRuta, UnidadMapa } from "@nucleo/types/mapa";
+import type { Linea as LineaV3 } from "@nucleo/types/lineas";
 import type { Linea } from "@nucleo/types/paquete";
 
 const TODAS = "Todas";
+
+/** Línea v3 (§5) con la forma que dibuja el mapa (la del paquete v2). */
+const aLineaMapa = (linea: LineaV3): Linea => ({
+  ...linea,
+  tramos: linea.tramos.map(({ tarifaManual, ...tramo }) => ({ ...tramo, tarifaManual: tarifaManual ?? undefined, frecuencia: 0 })),
+});
 
 /** Mapa de unidades (contrato sección 14), compartido por los dos modos. El pasajero puede filtrar por línea. */
 export function MapaScreen() {
@@ -32,20 +41,20 @@ export function MapaScreen() {
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [filtro, setFiltro] = useState(TODAS);
   const miUbicacion = useMiUbicacion();
-  const [miUnidad, setMiUnidad] = useState<number | null>(null);
+  const [miUnidadV2, setMiUnidadV2] = useState<number | null>(null);
 
-  // El recolector ve su propia unidad resaltada y el recorrido de su línea (del paquete guardado, sin
-  // pedir nada al backend). El pasajero, todas las líneas para filtrar y ver qué bus le sirve.
+  // El chofer ve su propia unidad resaltada y el recorrido de su línea, con los datos de GET /turno
+  // (contrato v3 §8.5). El pasajero, todas las líneas para filtrar y ver qué bus le sirve.
+  const turno = useTurnoOpcional();
+  const miUnidad = turno?.estado?.unidad.codigo ?? (esPasajero ? null : (usuarioV3?.unidad?.codigo ?? miUnidadV2));
+  const lineaChofer = turno?.linea ?? null;
+
   useEffect(() => {
     if (esPasajero) {
       if (usuarioV3 || (USE_MOCKS && !PAGOS_V2)) {
         obtenerLineas()
-          .then((lista) => setLineas(lista.map((linea) => ({
-            ...linea,
-            tramos: linea.tramos.map(({ tarifaManual, ...tramo }) => ({
-              ...tramo, tarifaManual: tarifaManual ?? undefined, frecuencia: 0,
-            })),
-          }))))
+          // Con mocks, las paradas que puso el chofer (backend simulado) también se ven aquí.
+          .then((lista) => setLineas((USE_MOCKS ? aplicarParadasMock(lista) : lista).map(aLineaMapa)))
           .catch(() => undefined);
       } else {
         obtenerLineasV2().then(setLineas).catch(() => undefined);
@@ -53,21 +62,22 @@ export function MapaScreen() {
       return;
     }
     if (usuarioV3) {
-      setMiUnidad(usuarioV3.unidad?.codigo ?? null);
+      setLineas(lineaChofer ? [aLineaMapa(lineaChofer)] : []);
       return;
     }
+    // Pagos v2: la unidad y la línea del paquete guardado (sin pedir nada al backend).
     const { leerPaquete } = require("@nucleo/almacen/paquete") as typeof import("@nucleo/almacen/paquete");
     leerPaquete()
       .then((p) => {
-        setMiUnidad(p?.unidad.codigo ?? null);
+        setMiUnidadV2(p?.unidad.codigo ?? null);
         if (p) setLineas([p.linea]);
       })
       .catch(() => undefined);
-  }, [esPasajero, usuarioV3]);
+  }, [esPasajero, usuarioV3, lineaChofer]);
 
   const lineasVisibles = useMemo(() => lineas.filter((l) => filtro === TODAS || l.nombre === filtro), [lineas, filtro]);
   const trazos = useMemo<TrazoRuta[]>(() => lineasVisibles.flatMap(trazosDeLinea), [lineasVisibles]);
-  // Las paradas solo con una línea elegida (o la del recolector): con todas, el mapa se llena de puntos.
+  // Las paradas solo con una línea elegida (o la del chofer): con todas, el mapa se llena de puntos.
   const paradas = useMemo(
     () => (filtro === TODAS && esPasajero ? [] : lineasVisibles.flatMap(paradasDeLinea)),
     [lineasVisibles, filtro, esPasajero]
@@ -106,7 +116,7 @@ export function MapaScreen() {
               <View style={styles.aviso}>
                 <BannerAviso
                   titulo="No hay unidades en ruta"
-                  mensaje={filtro === TODAS ? "Aparecerán cuando un recolector active «En turno»." : `Ninguna unidad de ${filtro} está en ruta ahora.`}
+                  mensaje={filtro === TODAS ? "Aparecerán cuando un chofer empiece su turno." : `Ninguna unidad de ${filtro} está en ruta ahora.`}
                   icono="bus-outline"
                 />
               </View>
@@ -126,7 +136,7 @@ function SinMapa({ unidades }: { unidades: UnidadMapa[] | null }) {
       {!unidades ? (
         <EstadoCargando />
       ) : unidades.length === 0 ? (
-        <EstadoVacio icono="bus-outline" titulo="No hay unidades en ruta" mensaje="Aparecerán cuando un recolector active «En turno»." />
+        <EstadoVacio icono="bus-outline" titulo="No hay unidades en ruta" mensaje="Aparecerán cuando un chofer empiece su turno." />
       ) : (
         <Tarjeta style={styles.lista}>
           {unidades.map((u, i) => (

@@ -24,4 +24,5 @@ export async function cobrosDelDia(dia: Date): Promise<CobrosDelDia> {
   return (await api.get<CobrosDelDia>("/recolector/cobros", { params: rangoDelDia(dia) })).data;
 }
 
-export { enviarUbicacion } from "./ubicacionesApi";
+// Contrato v3 §1.B: `enviarUbicacion` se movió a choferApi; se reexporta para el código de pagos v2.
+export { enviarUbicacion } from "./choferApi";
