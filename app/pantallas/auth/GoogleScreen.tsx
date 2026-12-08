@@ -16,6 +16,8 @@ const CUENTAS: { id: CuentaMock; titulo: string }[] = [
   { id: "pasajeroCompleto", titulo: "Pasajero con perfil listo" },
   { id: "chofer", titulo: "Chofer con unidad" },
   { id: "choferSinUnidad", titulo: "Chofer sin unidad" },
+  { id: "recolector", titulo: "Recolector con unidad" },
+  { id: "recolectorSinUnidad", titulo: "Recolector sin unidad" },
 ];
 
 export function GoogleScreen() {

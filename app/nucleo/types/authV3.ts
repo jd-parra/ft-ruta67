@@ -1,7 +1,7 @@
 import type { Categoria } from "./auth";
 import type { TramoGuardado, Unidad } from "./lineas";
 
-export type Rol = "pasajero" | "chofer" | "admin_linea" | "central";
+export type Rol = "pasajero" | "chofer" | "recolector" | "admin_linea" | "central";
 
 export interface Usuario {
   id: string;
@@ -13,7 +13,7 @@ export interface Usuario {
   categoria: Categoria;            // la declara el pasajero; el chofer la ve al validar un pago
   ubicacion: { lat: number; lng: number } | null;  // redondeada a 3 decimales (~100 m)
   lineas: number[];                // solo admin_linea: códigos de las líneas que administra
-  unidad?: Unidad | null;          // solo chofer: su unidad fija, asignada por el admin de la línea
+  unidad?: Unidad | null;          // chofer y recolector: su unidad fija, asignada por el admin de la línea
   permisos?: Permisos;             // solo chofer (§8.5)
   onboarding?: Onboarding;         // solo pasajero (§7.2)
   creadoEn: string;

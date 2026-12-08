@@ -30,6 +30,24 @@ const ejido: Tramo = {
 
 const centro: [number, number] = [8.597, -71.145];
 const milla: [number, number] = [8.63, -71.133];
+const parroquia: [number, number] = [8.57, -71.18];
+
+// Segundo tramo de la línea 3: para probar «Cambiar de tramo» con mocks. La vuelta va por otra calle.
+const laParroquia: Tramo = {
+  id: idMock(12), codigo: 2, nombre: "Centro – La Parroquia", km: 6, color: "#B45309",
+  tarifaManual: null, tarifaCompleta: 28000, precios: { general: 28000, estudiante: 14000, exonerado: 14000 },
+  vueltaIgualIda: false,
+  recorridos: {
+    ida: {
+      sentido: "ida", desde: "Centro", hasta: "La Parroquia", trazo: [centro, [8.585, -71.16], parroquia],
+      paradas: [parada(111, "ida", "Centro", centro), parada(112, "ida", "Glorieta Los Sauzales", [8.585, -71.16])],
+    },
+    vuelta: {
+      sentido: "vuelta", desde: "La Parroquia", hasta: "Centro", trazo: [parroquia, [8.578, -71.165], centro],
+      paradas: [parada(113, "vuelta", "La Parroquia", parroquia), parada(114, "vuelta", "Av. Andrés Bello", [8.578, -71.165])],
+    },
+  },
+};
 const chorros: Tramo = {
   id: idMock(21), codigo: 1, nombre: "Centro – Chorros de Milla", km: 5, color: "#0369A1",
   tarifaManual: null, tarifaCompleta: 20000, precios: { general: 20000, estudiante: 10000, exonerado: 10000 },
@@ -62,7 +80,7 @@ export function lineasMock(ahora = Date.now()): Linea[] {
           },
           vuelta: { ...vuelta, paradas: [parada(104, "vuelta", "Ejido", [8.547, -71.24])] },
         },
-      }],
+      }, laParroquia],
     },
   ];
 }

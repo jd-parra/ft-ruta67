@@ -1,6 +1,6 @@
 import type { Permisos } from "../../types/authV3";
 import type { EstadoTurno, Turno } from "../../types/chofer";
-import type { Linea, Parada, Sentido, Unidad } from "../../types/lineas";
+import type { Linea, Parada, Sentido, Unidad, UnidadEnVivo } from "../../types/lineas";
 import { idMock, lineasMock } from "./lineas";
 
 export const UNIDAD_MOCK: Unidad = { id: idMock(102), codigo: 102, placa: "AC456EF", lineaCodigo: 3 };
@@ -51,6 +51,19 @@ interface EstadoMock {
 let mock: EstadoMock = estadoInicial({ ...UNIDAD_MOCK }, { ...PERMISOS_MOCK });
 const oyentesCierre = new Set<(motivo: MotivoCierre) => void>();
 
+/** GET /turno del recolector (§8.5): ve el turno de su unidad, sin permisos. */
+export interface EstadoTurnoRecolector {
+  turno: Turno | null;
+  unidad: Unidad;
+  permisos: null;
+}
+
+/** Quién entró: el recolector solo puede leer el turno; lo demás → `403 ROL_INVALIDO`. */
+let rol: "chofer" | "recolector" = "chofer";
+/** La unidad fija del recolector que entró (la del chofer de prueba es `mock.unidad`). */
+let unidadRecolector: Unidad | null = null;
+const oyentesUnidad = new Set<(unidad: UnidadEnVivo) => void>();
+
 function estadoInicial(unidad: Unidad | null, permisos: Permisos): EstadoMock {
   return { unidad, permisos, turno: null, cierre: null, provisionales: [], suspensiones: new Map(), siguienteId: 900 };
 }
@@ -60,18 +73,59 @@ function estadoInicial(unidad: Unidad | null, permisos: Permisos): EstadoMock {
  * Si cambia la unidad (otra cuenta), el turno anterior se olvida, como en el backend.
  */
 export function configurarChoferMock(unidad: Unidad | null, permisos: Permisos = PERMISOS_MOCK) {
+  rol = "chofer";
   if (mock.unidad?.codigo !== unidad?.codigo) mock = { ...estadoInicial(unidad, permisos), provisionales: mock.provisionales, suspensiones: mock.suspensiones };
   mock.permisos = { ...permisos };
+}
+
+/**
+ * Entró un recolector (cuentas `recolector*` de `sesionGoogleMock`). El turno del chofer se conserva:
+ * si van en la misma unidad, el recolector lo ve.
+ */
+export function configurarRecolectorMock(unidad: Unidad | null) {
+  rol = "recolector";
+  unidadRecolector = unidad && { ...unidad };
 }
 
 /** Vuelve todo al principio (pruebas). */
 export function reiniciarChoferMock(unidad: Unidad | null = { ...UNIDAD_MOCK }, permisos: Permisos = { ...PERMISOS_MOCK }) {
   mock = estadoInicial(unidad, permisos);
+  rol = "chofer";
+  unidadRecolector = null;
+  oyentesUnidad.clear();
   quitadasDeLaBase.clear();
   reanudadasDeLaBase.clear();
 }
 
 const sinUnidad = () => errorMock(409, "SIN_UNIDAD", "Todavía no tienes una unidad asignada.");
+/** `POST`/`PUT`/`DELETE /turno`, `POST /ubicaciones` y las paradas son solo del chofer (§8.5). */
+function soloChofer() {
+  if (rol !== "chofer") throw errorMock(403, "ROL_INVALIDO", "Solo el chofer puede hacer esto.");
+}
+
+/** `unidad:estado` de la unidad del chofer de prueba (§11), con su turno actual. */
+function unidadEnVivo(): UnidadEnVivo | null {
+  if (!mock.unidad) return null;
+  const t = mock.turno;
+  const recorrido = t ? tramoDeMiLinea(t.tramoCodigo)?.recorridos[t.sentido] : null;
+  return {
+    unidadCodigo: mock.unidad.codigo, placa: mock.unidad.placa, lineaCodigo: mock.unidad.lineaCodigo,
+    tramoCodigo: t?.tramoCodigo ?? null, sentido: t?.sentido ?? null, hacia: recorrido?.hasta ?? null,
+    estado: t?.estado ?? "fuera_de_servicio", salidaEstimadaEn: t?.salidaEstimadaEn ?? null, finJornadaHasta: null,
+    chofer: t ? { nombre: "Luis Chofer" } : null, ubicacion: null,
+  };
+}
+
+function avisarUnidad() {
+  const u = unidadEnVivo();
+  if (u) oyentesUnidad.forEach((fn) => fn(u));
+}
+
+/** El `unidad:estado` simulado que el backend le manda al recolector de la unidad (en mocks no hay socket). */
+export function alCambiarUnidadMock(fn: (unidad: UnidadEnVivo) => void): () => void {
+  oyentesUnidad.add(fn);
+  return () => void oyentesUnidad.delete(fn);
+}
 const sinTurno = () =>
   mock.cierre
     ? errorMock(409, "SIN_TURNO", MENSAJES_SIN_TURNO[mock.cierre], { motivo: mock.cierre })
@@ -91,7 +145,37 @@ export function obtenerTurnoMock(): EstadoTurno {
   return { unidad: { ...mock.unidad }, permisos: { ...mock.permisos }, turno: mock.turno && { ...mock.turno } };
 }
 
+/** GET /turno del recolector: el turno del chofer si van en la misma unidad; `permisos: null`. */
+export function obtenerTurnoRecolectorMock(): EstadoTurnoRecolector {
+  if (!unidadRecolector) throw sinUnidad();
+  const turno = mock.turno && mock.unidad?.codigo === unidadRecolector.codigo ? { ...mock.turno } : null;
+  return { unidad: { ...unidadRecolector }, permisos: null, turno };
+}
+
+/**
+ * Solo pruebas con mocks, desde Mi unidad: el chofer (que no está en este teléfono) cambia el turno.
+ * Sin turno lo empieza en la parada; luego alterna en ruta / en la parada, y al final cambia de tramo.
+ */
+export function simularChoferMock(ahora = Date.now()): void {
+  if (!mock.unidad) return;
+  const t = mock.turno;
+  if (!t) {
+    mock.cierre = null;
+    mock.turno = {
+      id: idMock(mock.siguienteId++), unidad: { ...mock.unidad }, tramoCodigo: 1, sentido: "ida",
+      estado: "en_parada", salidaEstimadaEn: new Date(ahora + 600_000).toISOString(), iniciadoEn: new Date(ahora).toISOString(),
+    };
+  } else if (t.estado === "en_parada") {
+    mock.turno = { ...t, estado: "en_ruta", salidaEstimadaEn: null };
+  } else {
+    const otro = lineasMock(ahora).find((l) => l.codigo === mock.unidad?.lineaCodigo)?.tramos.find((x) => x.codigo !== t.tramoCodigo);
+    mock.turno = { ...t, tramoCodigo: otro?.codigo ?? t.tramoCodigo, sentido: t.sentido === "ida" ? "vuelta" : "ida", estado: "en_parada", salidaEstimadaEn: null };
+  }
+  avisarUnidad();
+}
+
 export function empezarTurnoMock(tramoCodigo: number, sentido: Sentido, ahora = Date.now()): Turno {
+  soloChofer();
   if (!mock.unidad) throw sinUnidad();
   if (!tramoDeMiLinea(tramoCodigo)) throw errorMock(422, "TRAMO_INVALIDO", "Ese tramo no es de la línea de tu unidad.");
   mock.cierre = null;
@@ -99,6 +183,7 @@ export function empezarTurnoMock(tramoCodigo: number, sentido: Sentido, ahora = 
     id: idMock(mock.siguienteId++), unidad: { ...mock.unidad }, tramoCodigo, sentido,
     estado: "en_ruta", salidaEstimadaEn: null, iniciadoEn: new Date(ahora).toISOString(),
   };
+  avisarUnidad();
   return { ...mock.turno };
 }
 
@@ -111,6 +196,7 @@ export interface CambiosTurno {
 }
 
 export function actualizarTurnoMock(cambios: CambiosTurno, ahora = Date.now()): Turno {
+  soloChofer();
   if (!mock.turno) throw sinTurno();
   if (cambios.tramoCodigo !== undefined && !tramoDeMiLinea(cambios.tramoCodigo)) {
     throw errorMock(422, "TRAMO_INVALIDO", "Ese tramo no es de la línea de tu unidad.");
@@ -121,18 +207,22 @@ export function actualizarTurnoMock(cambios: CambiosTurno, ahora = Date.now()): 
   if (cambios.estado) t.estado = cambios.estado;
   t.salidaEstimadaEn = t.estado === "en_parada" ? salidaEn(cambios.salidaEnMin, ahora) : null;
   mock.turno = t;
+  avisarUnidad();
   return { ...t };
 }
 
 export function terminarTurnoMock(finJornada = false): void {
+  soloChofer();
   if (finJornada && !mock.permisos.cerrarJornada) {
     throw errorMock(403, "SIN_PERMISO", "No tienes permiso para cerrar la jornada.");
   }
   if (!mock.turno) throw sinTurno();
   mock.turno = null;
+  avisarUnidad();
 }
 
 export function enviarUbicacionMock(): void {
+  soloChofer();
   if (!mock.turno) throw sinTurno();
 }
 
@@ -144,6 +234,7 @@ export function cerrarTurnoPorBackendMock(motivo: MotivoCierre, avisar = true): 
   mock.turno = null;
   mock.cierre = motivo;
   if (avisar) oyentesCierre.forEach((fn) => fn(motivo));
+  avisarUnidad();
 }
 
 /** El `turno:cerrado` simulado (en mocks no hay socket). */
@@ -168,6 +259,7 @@ export interface NuevaParadaProvisional {
 const horasValidas = (horas: number) => Number.isInteger(horas) && horas >= 1 && horas <= 12;
 
 export function crearParadaProvisionalMock(lineaCodigo: number, tramoCodigo: number, datos: NuevaParadaProvisional, ahora = Date.now()): Parada {
+  soloChofer();
   if (!mock.turno) throw sinTurno();
   if (lineaCodigo !== mock.unidad?.lineaCodigo || !tramoDeMiLinea(tramoCodigo)) {
     throw errorMock(422, "TRAMO_INVALIDO", "Ese tramo no es de la línea de tu unidad.");
@@ -195,6 +287,7 @@ function ordenSobreTrazo(paradas: Parada[], p: { lat: number; lng: number }): nu
 const dist = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => (a.lat - b.lat) ** 2 + (a.lng - b.lng) ** 2;
 
 export function suspenderParadaMock(paradaId: string, motivo: string, horas: number, ahora = Date.now()): Parada {
+  soloChofer();
   if (!mock.turno) throw sinTurno();
   const fija = lineasMock(ahora).flatMap((l) => l.tramos).flatMap((t) => [...t.recorridos.ida.paradas, ...t.recorridos.vuelta.paradas])
     .find((p) => p.id === paradaId && p.tipo === "fija");
@@ -206,6 +299,7 @@ export function suspenderParadaMock(paradaId: string, motivo: string, horas: num
 }
 
 export function reanudarParadaMock(paradaId: string): void {
+  soloChofer();
   if (!mock.turno) throw sinTurno();
   mock.suspensiones.delete(paradaId);
   quitadasDeLaBase.delete(paradaId);
@@ -213,6 +307,7 @@ export function reanudarParadaMock(paradaId: string): void {
 }
 
 export function quitarParadaMock(paradaId: string): void {
+  soloChofer();
   const i = mock.provisionales.findIndex((p) => p.id === paradaId);
   if (i >= 0) {
     mock.provisionales.splice(i, 1);

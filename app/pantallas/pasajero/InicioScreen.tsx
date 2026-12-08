@@ -16,7 +16,9 @@ import { useTramoEnVivo, type TramoElegido } from "@hooks/useTramoEnVivo";
 import { mensajeDeError } from "@nucleo/api/errores";
 import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
+import { USE_MOCKS } from "@nucleo/config";
 import { sinSenal } from "@nucleo/mapa/tramoEnVivo";
+import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
 import { colors, radius } from "@nucleo/theme";
 import type { Linea, Tramo, TramoEnVivo } from "@nucleo/types/lineas";
 import type { Parada, TrazoRuta, UnidadMapa } from "@nucleo/types/mapa";
@@ -43,7 +45,8 @@ export function InicioScreen() {
     obtenerLineas()
       .then((lista) => {
         if (!vigente) return;
-        setLineas(lista);
+        // Con mocks, las paradas que puso el chofer (backend simulado) también se ven aquí, como en el Mapa.
+        setLineas(USE_MOCKS ? aplicarParadasMock(lista) : lista);
         setErrorLineas(null);
         // Sin tramos guardados (Etapa 5), abre el primero.
         const primera = lista.find((l) => l.tramos.length);
@@ -59,7 +62,9 @@ export function InicioScreen() {
 
   const linea = lineas?.find((l) => l.codigo === elegido?.lineaCodigo) ?? null;
   // El tramo en vivo trae los cambios de `tramo:actualizado`; mientras carga, el de la lista.
-  const tramo = vivo?.tramo ?? linea?.tramos.find((t) => t.codigo === elegido?.tramoCodigo) ?? null;
+  // Con mocks no llega `tramo:actualizado` y el en vivo no trae las paradas del chofer: se usa la lista.
+  const tramoDeLista = linea?.tramos.find((t) => t.codigo === elegido?.tramoCodigo) ?? null;
+  const tramo = (USE_MOCKS ? tramoDeLista : vivo?.tramo) ?? tramoDeLista;
   const color = tramo?.color ?? linea?.color ?? colors.primario;
 
   const { trazos, paradas } = useMemo(() => dibujoDelTramo(linea, tramo), [linea, tramo]);

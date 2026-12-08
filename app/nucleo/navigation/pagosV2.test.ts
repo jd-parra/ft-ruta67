@@ -66,15 +66,28 @@ function montarNavegacion(pagosV2: boolean, rol: string | null, google?: CuentaM
   return { pantallas, cargadas };
 }
 
-test("apagado: pasajero abre Inicio, Precios y Mapa; chofer abre Turno y Mapa", () => {
+test("apagado: pasajero abre Inicio, Precios y Mapa; chofer Turno y Mapa; recolector Mi unidad y Mapa", () => {
   const pasajero = montarNavegacion(false, "pasajero");
-  const chofer = montarNavegacion(false, "recolector");
+  const chofer = montarNavegacion(false, null, "chofer");
+  const recolector = montarNavegacion(false, null, "recolector");
+  // Recolector con el backend v2 (sin Google): el interruptor de ubicación de antes.
+  const recolectorV2 = montarNavegacion(false, "recolector");
   assert.deepEqual([...pasajero.pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
   assert.equal(pasajero.pantallas.get("Precios")?.getComponent?.(), "PreciosScreen");
   assert.deepEqual([...chofer.pantallas.keys()], ["Turno", "Mapa"]);
-  for (const { cargadas } of [pasajero, chofer]) {
+  assert.equal(chofer.pantallas.get("Turno")?.component, "TurnoScreen");
+  assert.deepEqual([...recolector.pantallas.keys()], ["MiUnidad", "Mapa"]);
+  assert.equal(recolector.pantallas.get("MiUnidad")?.component, "MiUnidadScreen");
+  assert.deepEqual([...recolectorV2.pantallas.keys()], ["Turno", "Mapa"]);
+  for (const { cargadas } of [pasajero, chofer, recolector, recolectorV2]) {
     assert.ok(cargadas.every((path) => !/InicioPagosV2|Recargar|Pagar|Historial|Cobrar|CobrosHoy|MiLinea/.test(path)));
   }
+});
+
+test("solo el chofer va dentro del TurnoProvider (el recolector v3 no manda ubicación)", () => {
+  assert.match(fuente, /function ChoferNavigator\(\) \{\s*return \(\s*<TurnoProvider>/);
+  const recolectorV3 = fuente.slice(fuente.indexOf("function RecolectorV3Navigator"), fuente.indexOf("function RecolectorNavigator"));
+  assert.ok(recolectorV3.length > 0 && !recolectorV3.includes("TurnoProvider"));
 });
 
 test("encendido: las pantallas v2 vuelven y se cargan al abrirlas", () => {
@@ -83,7 +96,7 @@ test("encendido: las pantallas v2 vuelven y se cargan al abrirlas", () => {
     ["recolector", ["Cobrar", "CobrosHoy", "MiLinea"]],
   ] as const) {
     const { pantallas, cargadas } = montarNavegacion(true, rol);
-    assert.ok(!pantallas.has("Turno"));
+    assert.ok(!pantallas.has("Turno") && !pantallas.has("MiUnidad"));
     assert.ok(cargadas.every((path) => !/InicioPagosV2|Recargar|Pagar|Historial|Cobrar|CobrosHoy|MiLinea/.test(path)));
     for (const ruta of rutas) {
       assert.equal(pantallas.get(ruta)?.getComponent?.(), ruta === "Inicio" ? "InicioPagosV2Screen" : ruta + "Screen");
@@ -122,5 +135,10 @@ test("Google y onboarding se abren según el estado de la cuenta y el rol", () =
   assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
   for (const cuenta of ["chofer", "choferSinUnidad"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Turno", "Mapa"]);
+  }
+  for (const cuenta of ["recolector", "recolectorSinUnidad"] as const) {
+    assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["MiUnidad", "Mapa"]);
+    // Con pagos v2 encendidos, aunque haya entrado con Google, el recolector vuelve a sus pantallas del v2.
+    assert.deepEqual([...montarNavegacion(true, null, cuenta).pantallas.keys()], ["Cobrar", "CobrosHoy", "MiLinea", "Mapa"]);
   }
 });

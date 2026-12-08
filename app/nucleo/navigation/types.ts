@@ -6,7 +6,11 @@ export type AuthStackParams = { Login: undefined; Registro: undefined; Google: u
 export type PasajeroTabsParams = { Inicio: undefined; Precios: undefined; Pagar: undefined; Historial: undefined; Mapa: undefined };
 // Recargar se abre encima de las pestañas.
 export type PasajeroStackParams = { Tabs: NavigatorScreenParams<PasajeroTabsParams>; Recargar: undefined };
+// Recolector con pagos v2 (Cobrar, Cobros, Mi línea), o con el backend v2 sin Google (Turno = interruptor de ubicación).
 export type RecolectorTabsParams = { Turno: undefined; Cobrar: undefined; CobrosHoy: undefined; MiLinea: undefined; Mapa: undefined };
+// Contrato v3 §13: el chofer maneja el turno; el recolector solo ve el de su unidad.
+export type ChoferTabsParams = { Turno: undefined; Mapa: undefined };
+export type RecolectorV3TabsParams = { MiUnidad: undefined; Mapa: undefined };
 
 export type AuthNav = NativeStackNavigationProp<AuthStackParams>;
 export type PasajeroNav = CompositeNavigationProp<

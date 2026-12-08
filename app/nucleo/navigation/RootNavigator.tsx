@@ -8,6 +8,7 @@ import { Boton } from "@componentes/atoms/Boton";
 import { esSesionV3, useAuth } from "@nucleo/auth/AuthContext";
 import { siguientePaso } from "@nucleo/auth/onboarding";
 import { AUTH_GOOGLE, PAGOS_V2 } from "@nucleo/config";
+import { MiUnidadScreen } from "@pantallas/recolector/MiUnidadScreen";
 import { TurnoScreen } from "@pantallas/recolector/TurnoScreen";
 import { colors } from "@nucleo/theme";
 import { TurnoProvider } from "@hooks/useTurno";
@@ -17,12 +18,21 @@ import { LoginScreen } from "@pantallas/auth/LoginScreen";
 import { RegistroScreen } from "@pantallas/auth/RegistroScreen";
 import { MapaScreen } from "@pantallas/comunes/MapaScreen";
 import { InicioScreen } from "@pantallas/pasajero/InicioScreen";
-import type { AuthStackParams, PasajeroStackParams, PasajeroTabsParams, RecolectorTabsParams } from "./types";
+import type {
+  AuthStackParams,
+  ChoferTabsParams,
+  PasajeroStackParams,
+  PasajeroTabsParams,
+  RecolectorTabsParams,
+  RecolectorV3TabsParams,
+} from "./types";
 
 const AuthStack = createNativeStackNavigator<AuthStackParams>();
 const PasajeroStack = createNativeStackNavigator<PasajeroStackParams>();
 const PasajeroTabs = createBottomTabNavigator<PasajeroTabsParams>();
 const RecolectorTabs = createBottomTabNavigator<RecolectorTabsParams>();
+const ChoferTabs = createBottomTabNavigator<ChoferTabsParams>();
+const RecolectorV3Tabs = createBottomTabNavigator<RecolectorV3TabsParams>();
 
 type NombreIcono = keyof typeof Ionicons.glyphMap;
 const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
@@ -33,6 +43,7 @@ const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
   CobrosHoy: ["receipt", "receipt-outline"],
   MiLinea: ["bus", "bus-outline"],
   Turno: ["bus", "bus-outline"],
+  MiUnidad: ["bus", "bus-outline"],
   Mapa: ["map", "map-outline"],
   Precios: ["pricetags", "pricetags-outline"],
 };
@@ -80,7 +91,30 @@ function PasajeroNavigator() {
   );
 }
 
-// El turno envuelve las pestañas: la ubicación se sigue enviando al cambiar de pantalla.
+// Chofer v3. El turno envuelve las pestañas: la ubicación se sigue enviando al cambiar de pantalla.
+function ChoferNavigator() {
+  return (
+    <TurnoProvider>
+      <ChoferTabs.Navigator screenOptions={opcionesTabs}>
+        <ChoferTabs.Screen name="Turno" component={TurnoScreen} />
+        <ChoferTabs.Screen name="Mapa" component={MapaScreen} />
+      </ChoferTabs.Navigator>
+    </TurnoProvider>
+  );
+}
+
+// Recolector v3 (§13): solo ve el turno de su unidad. Sin TurnoProvider: no manda ubicación.
+function RecolectorV3Navigator() {
+  return (
+    <RecolectorV3Tabs.Navigator screenOptions={opcionesTabs}>
+      <RecolectorV3Tabs.Screen name="MiUnidad" component={MiUnidadScreen} options={{ title: "Mi unidad" }} />
+      <RecolectorV3Tabs.Screen name="Mapa" component={MapaScreen} />
+    </RecolectorV3Tabs.Navigator>
+  );
+}
+
+// Recolector del v2: con pagos v2, sus pantallas de cobro; sin ellos y con el backend v2 (sin Google),
+// el interruptor de ubicación. El turno envuelve las pestañas para no apagarse al cambiar de pantalla.
 function RecolectorNavigator() {
   return (
     <TurnoProvider>
@@ -143,8 +177,10 @@ export function RootNavigator() {
         <AuthStack.Navigator screenOptions={{ headerShown: false }}>
           <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />
         </AuthStack.Navigator>
-      ) : sesion.usuario.rol === "recolector" || sesion.usuario.rol === "chofer" ? (
-        <RecolectorNavigator />
+      ) : sesion.usuario.rol === "chofer" ? (
+        <ChoferNavigator />
+      ) : sesion.usuario.rol === "recolector" ? (
+        usuarioV3 && !PAGOS_V2 ? <RecolectorV3Navigator /> : <RecolectorNavigator />
       ) : sesion.usuario.rol === "pasajero" ? (
         <PasajeroNavigator />
       ) : (

@@ -4,22 +4,27 @@ import { codigoDeError } from "../../api/errores";
 import { motivoDeSinTurno } from "../../ubicacion/cierreTurno";
 import {
   actualizarTurnoMock,
+  alCambiarUnidadMock,
   alCerrarTurnoMock,
   aplicarParadasMock,
   cerrarTurnoPorBackendMock,
   configurarChoferMock,
+  configurarRecolectorMock,
   crearParadaProvisionalMock,
   empezarTurnoMock,
   enviarUbicacionMock,
   obtenerTurnoMock,
+  obtenerTurnoRecolectorMock,
   PERMISOS_MOCK,
   quitarParadaMock,
   reanudarParadaMock,
   reiniciarChoferMock,
+  simularChoferMock,
   suspenderParadaMock,
   terminarTurnoMock,
   UNIDAD_MOCK,
 } from "./chofer";
+import type { UnidadEnVivo } from "../../types/lineas";
 import { idMock, lineasMock } from "./lineas";
 
 const AHORA = Date.parse("2026-12-07T12:00:00Z");
@@ -153,4 +158,66 @@ test("Hoy no paro aquí sobre una fija, y volver a parar", () => {
   // La que ya venía suspendida en los datos de prueba también se reanuda.
   reanudarParadaMock(idMock(102));
   assert.equal(paradasDe().find((p) => p.id === idMock(102))?.suspendida, null);
+});
+
+test("cambiar al segundo tramo de la línea 3 y poner ahí una provisional", () => {
+  empezarTurnoMock(1, "ida");
+  assert.equal(actualizarTurnoMock({ tramoCodigo: 2 }).tramoCodigo, 2);
+  const datos = { sentido: "vuelta" as const, nombre: "Desvío", lat: 8.58, lng: -71.17, motivo: "Cierre", horas: 2 };
+  const parada = crearParadaProvisionalMock(3, 2, datos, AHORA);
+  const parroquia = aplicarParadasMock(lineasMock(AHORA), AHORA).find((l) => l.codigo === 3)!.tramos[1];
+  assert.equal(parroquia.nombre, "Centro – La Parroquia");
+  assert.ok(parroquia.recorridos.vuelta.paradas.some((p) => p.id === parada.id));
+  assert.ok(!paradasDe().some((p) => p.id === parada.id));
+});
+
+test("recolector: GET /turno ve el turno de su unidad con permisos null, y nada más", () => {
+  configurarRecolectorMock(null);
+  assert.equal(codigo(obtenerTurnoRecolectorMock), "SIN_UNIDAD");
+
+  configurarRecolectorMock({ ...UNIDAD_MOCK });
+  assert.deepEqual(obtenerTurnoRecolectorMock(), { unidad: UNIDAD_MOCK, permisos: null, turno: null });
+  for (const accion of [
+    () => empezarTurnoMock(1, "ida"),
+    () => actualizarTurnoMock({ estado: "en_parada" }),
+    () => terminarTurnoMock(),
+    enviarUbicacionMock,
+    () => crearParadaProvisionalMock(3, 1, { sentido: "ida", nombre: "X", lat: 8.58, lng: -71.17, motivo: "Y", horas: 1 }),
+    () => suspenderParadaMock(idMock(101), "Obras", 2),
+    () => reanudarParadaMock(idMock(101)),
+    () => quitarParadaMock(idMock(103)),
+  ]) {
+    assert.equal(codigo(accion), "ROL_INVALIDO");
+  }
+
+  // El chofer (en otro teléfono) empieza su turno: el recolector lo ve, y le llega unidad:estado.
+  const eventos: UnidadEnVivo[] = [];
+  const dejar = alCambiarUnidadMock((u) => eventos.push(u));
+  configurarChoferMock({ ...UNIDAD_MOCK });
+  empezarTurnoMock(2, "ida", AHORA);
+  actualizarTurnoMock({ estado: "en_parada", salidaEnMin: 5 }, AHORA);
+  configurarRecolectorMock({ ...UNIDAD_MOCK });
+  assert.equal(obtenerTurnoRecolectorMock().turno?.tramoCodigo, 2);
+  assert.deepEqual(eventos.map((u) => [u.tramoCodigo, u.estado, u.hacia]), [[2, "en_ruta", "La Parroquia"], [2, "en_parada", "La Parroquia"]]);
+
+  // Otra unidad no ve ese turno.
+  configurarRecolectorMock({ ...UNIDAD_MOCK, id: idMock(777), codigo: 777 });
+  assert.equal(obtenerTurnoRecolectorMock().turno, null);
+
+  configurarChoferMock({ ...UNIDAD_MOCK });
+  terminarTurnoMock();
+  assert.equal(eventos.at(-1)?.estado, "fuera_de_servicio");
+  dejar();
+});
+
+test("simularChoferMock: empieza en la parada, sale a ruta y cambia de tramo", () => {
+  configurarRecolectorMock({ ...UNIDAD_MOCK });
+  const estados: string[] = [];
+  const dejar = alCambiarUnidadMock((u) => estados.push(`${u.tramoCodigo}-${u.sentido}-${u.estado}`));
+  simularChoferMock(AHORA);
+  simularChoferMock(AHORA);
+  simularChoferMock(AHORA);
+  assert.deepEqual(estados, ["1-ida-en_parada", "1-ida-en_ruta", "2-vuelta-en_parada"]);
+  assert.equal(obtenerTurnoRecolectorMock().turno?.tramoCodigo, 2);
+  dejar();
 });

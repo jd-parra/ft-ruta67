@@ -7,6 +7,7 @@ import {
   empezarTurno,
   enviarUbicacion,
   obtenerTurno,
+  obtenerTurnoRecolector,
   quitarParada,
   reanudarParada,
   suspenderParada,
@@ -48,4 +49,10 @@ test("los endpoints del turno, la ubicación y las paradas son los del contrato"
     { metodo: "delete", url: "/paradas/p1/suspension", params: undefined, datos: undefined },
     { metodo: "delete", url: "/paradas/p2", params: undefined, datos: undefined },
   ]);
+});
+
+test("el recolector pide el mismo GET /turno (§8.5)", async () => {
+  pedidas.length = 0;
+  await obtenerTurnoRecolector();
+  assert.deepEqual(pedidas, [{ metodo: "get", url: "/turno", params: undefined, datos: undefined }]);
 });

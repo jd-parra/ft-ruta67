@@ -7,16 +7,19 @@ import {
   enviarUbicacion,
   obtenerMiLinea,
   obtenerTurno,
+  obtenerTurnoRecolector,
   terminarTurno,
+  turnoConUnidadEnVivo,
   type CambiosTurno,
+  type EstadoTurnoRecolector,
 } from "@nucleo/api/choferApi";
 import { codigoDeError, mensajeDeError } from "@nucleo/api/errores";
 import { esSesionV3, useAuth } from "@nucleo/auth/AuthContext";
 import { USE_MOCKS } from "@nucleo/config";
-import { alCerrarTurnoMock, configurarChoferMock } from "@nucleo/mocks/v3/chofer";
+import { alCambiarUnidadMock, alCerrarTurnoMock, configurarChoferMock, configurarRecolectorMock } from "@nucleo/mocks/v3/chofer";
 import { conectarSocket } from "@nucleo/realtime/socket";
 import type { EstadoTurno } from "@nucleo/types/chofer";
-import type { Linea, Sentido } from "@nucleo/types/lineas";
+import type { Linea, Sentido, UnidadEnVivo } from "@nucleo/types/lineas";
 import { esSinTurno, motivoDeSinTurno, textoDeMotivo } from "@nucleo/ubicacion/cierreTurno";
 import {
   alReportar,
@@ -399,4 +402,86 @@ export function useTurno(): Turno {
 /** Para pantallas compartidas (el Mapa): null fuera del TurnoProvider (pasajero). */
 export function useTurnoOpcional(): Turno | null {
   return useContext(TurnoContext);
+}
+
+// ---- Recolector: Mi unidad (contrato v3 §8.5 y §13 «App: recolector» 1) ----
+
+/** Como `FaseTurno`, pero el recolector no maneja el turno: `listo` = ya se sabe si la unidad salió o no. */
+export type FaseMiUnidad = "cargando" | "sin_unidad" | "error" | "listo";
+
+export interface MiUnidad {
+  fase: FaseMiUnidad;
+  /** Lo último de GET /turno (`permisos: null`), con los `unidad:estado` que llegaron después. */
+  estado: EstadoTurnoRecolector | null;
+  linea: Linea | null;
+  error: string | null;
+  recargar: () => void;
+}
+
+/**
+ * El turno de la unidad del recolector, solo para ver: GET /turno al entrar y al volver a la app, y
+ * `unidad:estado` (que el backend manda a su usuario, §11) para seguir los cambios del chofer.
+ * No envía ubicación ni toca el turno: eso es del chofer (`403 ROL_INVALIDO`).
+ */
+export function useMiUnidad(): MiUnidad {
+  const { sesion } = useAuth();
+  const usuario = esSesionV3(sesion) ? sesion.usuario : null;
+  const [fase, setFase] = useState<FaseMiUnidad>("cargando");
+  const [estado, setEstado] = useState<EstadoTurnoRecolector | null>(null);
+  const [linea, setLinea] = useState<Linea | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const cargar = useCallback(async () => {
+    try {
+      const e = await obtenerTurnoRecolector();
+      setEstado(e);
+      setError(null);
+      setFase("listo");
+      // Solo para poner nombre a la línea y al tramo: si falla, se muestran los códigos.
+      obtenerMiLinea(e.unidad.lineaCodigo).then(setLinea, () => undefined);
+    } catch (e) {
+      if (codigoDeError(e) === "SIN_UNIDAD") {
+        setEstado(null);
+        setFase("sin_unidad");
+      } else {
+        setFase((f) => (f === "listo" ? f : "error"));
+        setError(mensajeDeError(e, "No se pudo consultar el turno de tu unidad."));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (USE_MOCKS) configurarRecolectorMock(usuario?.unidad ?? null);
+    setFase("cargando");
+    void cargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, usuario?.unidad?.codigo, cargar]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && void cargar());
+    return () => sub.remove();
+  }, [cargar]);
+
+  const alCambiar = useCallback((u: UnidadEnVivo) => {
+    setEstado((e) => (e ? turnoConUnidadEnVivo(e, u) : e));
+  }, []);
+
+  useEffect(() => {
+    if (USE_MOCKS) return alCambiarUnidadMock(alCambiar);
+    const socket = sesion ? conectarSocket(sesion.token) : null;
+    if (!socket) return;
+    socket.on("unidad:estado", alCambiar);
+    return () => void socket.off("unidad:estado", alCambiar);
+  }, [sesion, alCambiar]);
+
+  return {
+    fase,
+    estado,
+    linea,
+    error,
+    recargar: () => {
+      setError(null);
+      void cargar();
+    },
+  };
 }
