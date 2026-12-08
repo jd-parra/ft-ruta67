@@ -89,7 +89,7 @@ Nada de lo que sigue lo usa el v3. Se conserva tal cual, detrás del flag.
 | Entrar con teléfono y clave | `pantallas/auth/LoginScreen.tsx`, `RegistroScreen.tsx`, `nucleo/api/authApi.ts` | **Etapa 2** (Google) | `SelectorCategoria.tsx` se reusa en el onboarding. El respaldo con clave para choferes sigue pendiente: si se aprueba, `LoginScreen` se queda solo para choferes |
 | Mi línea | `pantallas/recolector/MiLineaScreen.tsx`, `componentes/molecules/FilaTramo.tsx` | **Etapa 1** se oculta con el flag; **Etapa 4** la reemplaza | Se arma con el paquete del v2 (`obtenerPaquete` → `GET /recolector/paquete`, `MiLineaScreen.tsx:30`), una ruta que el backend apaga con `PAGOS_V2=false` (`C:58`). Por eso se oculta junto con los pagos v2. Hasta la Etapa 4 su lugar lo ocupa la pestaña Turno provisional. `FilaTramo` se puede reusar en Precios (Etapa 3) |
 | `enviarUbicacion` | `nucleo/api/recolectorApi.ts:28` | **Etapa 4** | Se **mueve** a `nucleo/api/choferApi.ts`. El resto de `recolectorApi` (paquete, cobros del día) queda oculto con los pagos v2 |
-| Rol `recolector` | `nucleo/types/auth.ts:1`, `RootNavigator.tsx:114` | **Etapa 4** | Pasa a ser `chofer` (§3). El código de pagos v2 que lo use se adapta, no se borra |
+| Rol `recolector` | `nucleo/types/auth.ts:1`, `nucleo/types/authV3.ts:4`, `RootNavigator.tsx:146` | **Etapa 4** (Mi unidad) y **Etapa 7** (Pagos) | **Se queda** al lado del nuevo `chofer` (contrato §1, §3.1, §8.5; cambio 2026-12-07): es opcional en cada unidad, tiene unidad fija y confirma o rechaza los pagos móviles igual que el chofer, pero no maneja el turno. `Rol` del v3 suma `recolector`, y la navegación separa al chofer (Turno, Paradas, Mapa, Pagos) del recolector (Mi unidad, Pagos). Sus pantallas del v2 (Cobrar, Cobros de hoy, Mi línea) siguen ocultas con los pagos v2 |
 
 El paquete del recolector, `nucleo/db`, `expo-sqlite` y el cálculo de tarifas de la app (`nucleo/tarifas/`) **no se borran**: son parte del cobro offline del v2 y quedan ocultos con él (1.A). En el v3, los precios vienen ya calculados del backend (`Tramo.precios`).
 
@@ -162,7 +162,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 **Terminada cuando:**
 - `pnpm typecheck` y `pnpm test` pasan.
 - Con `EXPO_PUBLIC_PAGOS_V2=false` no aparece ninguna pantalla ni acceso de pagos v2 y la app no llama a sus endpoints. Con `true`, vuelven a aparecer.
-- La app abre con mocks y con el backend v2: el pasajero ve Inicio (sin saldo) y Mapa, y el recolector ve Turno y Mapa (Mi línea queda oculta: usa `/recolector/paquete`). En el Mapa del recolector, su unidad solo se resalta si quedó un paquete guardado de antes (`MapaScreen.tsx:42` lo lee de SQLite, sin pedir nada al backend). Desde la Etapa 4 sale de `GET /turno`.
+- La app abre con mocks y con el backend v2: el pasajero ve Inicio (sin saldo) y Mapa, y el recolector ve Turno y Mapa (Mi línea queda oculta: usa `/recolector/paquete`). En el Mapa del recolector, su unidad solo se resalta si quedó un paquete guardado de antes (`MapaScreen.tsx:42` lo lee de SQLite, sin pedir nada al backend). Desde la Etapa 4 sale de `GET /turno`. **Cambio 2026-12-07:** el rol `recolector` no pasa a ser `chofer`: se queda en el v3 al lado del nuevo chofer, con una pantalla **Mi unidad** (solo ver el turno, Etapa 4) y una pantalla **Pagos** (Etapa 7). La pestaña Turno provisional pasa a ser solo del chofer.
 - Recién ahí se hace el dev build de §2 (si ya llegaron las credenciales).
 
 ### Etapa 2: Entrar con Google y onboarding · M · con mocks (Google simulado)
@@ -238,14 +238,16 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
   - «Poner parada provisional»: pin en el mapa, nombre, motivo y horas (1-12). El backend la ubica sola en el recorrido (`C:322`);
   - «Hoy no paro aquí» sobre una fija, y quitar las provisionales propias.
 - **Mapa del chofer:** su unidad resaltada, con los datos de `GET /turno` en vez del paquete (`MapaScreen.tsx:42`).
-- **1.B:** Mi línea se reemplaza, `enviarUbicacion` pasa a `choferApi` y el rol `recolector` pasa a `chofer`. El paquete, `nucleo/db`, `expo-sqlite` y el resto de `recolectorApi` **se quedan**, ocultos con los pagos v2 (§1).
+- **Recolector: Mi unidad (§13 «App: recolector» 1):** `GET /turno` responde `{ turno, unidad, permisos: null }`. Muestra su unidad y el turno actual (tramo, sentido, en parada o en ruta) **solo para ver**; sin turno, «La unidad no ha salido». Con `409 SIN_UNIDAD`, la misma espera que el chofer. Se actualiza con `unidad:estado`, que el backend le manda a su usuario. No ve Empezar turno, Paradas ni manda ubicación (el backend responde `403 ROL_INVALIDO`).
+- **Navegación:** el chofer ve Turno, Paradas y Mapa; el recolector ve Mi unidad (y Pagos desde la Etapa 7). Hoy `RootNavigator.tsx:146` manda a los dos al mismo navegador con la pestaña Turno: hay que separarlos.
+- **1.B:** Mi línea se reemplaza, `enviarUbicacion` pasa a `choferApi` y el `Rol` del v3 suma `recolector` (se queda al lado de `chofer`, cambio 2026-12-07). El paquete, `nucleo/db`, `expo-sqlite` y el resto de `recolectorApi` **se quedan**, ocultos con los pagos v2 (§1).
 - **Fuera de alcance:** editar el recorrido y las paradas fijas con `editarParadas` (`C:326`). Es **L** en la app; el admin de la línea lo hace desde el panel. Se puede agregar después.
 
 **Endpoints y eventos:**
 - `GET/POST/PUT/DELETE /turno`, `POST /ubicaciones` (§8.5, `C:306-338`);
 - `POST /lineas/:l/tramos/:t/paradas/provisionales`, `PUT/DELETE /paradas/:id/suspension`, `DELETE /paradas/:id`;
-- `turno:cerrado`, `unidad:estado`;
-- errores `SIN_UNIDAD`, `SIN_TURNO`, `SIN_PERMISO`, `TRAMO_INVALIDO`.
+- `turno:cerrado`, `unidad:estado` (también al recolector de la unidad);
+- errores `SIN_UNIDAD`, `SIN_TURNO`, `SIN_PERMISO`, `TRAMO_INVALIDO`, `ROL_INVALIDO` (recolector que intenta manejar el turno).
 
 **Mocks o API:** el flujo, con mocks. **La ubicación en segundo plano solo se prueba de verdad en un teléfono, con el build nuevo y el backend real.**
 
@@ -254,6 +256,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 - «Terminé por hoy» solo aparece con el permiso.
 - **En un teléfono:** con el turno activo y la pantalla bloqueada 30 minutos, la unidad sigue apareciendo en `/mapa/unidades`.
 - Si el backend cierra el turno (simulando 20 min sin señal o cambiando la unidad desde el panel), la notificación se apaga y la app muestra el motivo.
+- Con mocks, un recolector entra a Mi unidad y ve el turno de su unidad cambiar cuando el chofer cambia de tramo o de estado, sin poder tocarlo.
 
 ### Etapa 5: Tramos guardados, `/inicio` y Perfil · S-M · con mocks
 
@@ -289,7 +292,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 
 ### Etapa 7: Pago móvil · M · depende de §10
 
-**Pantallas (§13 pasajero 6 y chofer 4):**
+**Pantallas (§13 pasajero 6, chofer 4 y recolector 2):**
 - **Pasajero:**
   - al tocar un autobús, «Pagar»: el monto de su categoría y los datos de pago móvil de esa buseta, con un botón para copiarlos;
   - después, reportar la referencia (últimos 6 dígitos) y el banco de origen;
@@ -297,16 +300,18 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
   - si el precio cambió entre que lo vio y lo reportó, el backend responde `422 MONTO_INVALIDO` con el monto correcto en `detalle.monto` (`C:411`). La app muestra el monto nuevo y pide confirmar otra vez;
   - **Mis pagos**, con el estado de cada uno.
 - **Chofer:** la pantalla Pagos con los pagos reportados (nombre, categoría, monto, referencia y teléfono) y los botones confirmar y rechazar (con motivo). La lista se pide con `GET /turno/pagos` **cada vez que se abre**, así ningún pago se pierde aunque el socket no estuviera conectado (`C:439`). Con la app abierta suena al llegar `pago:reportado` (`expo-audio`); con la pantalla bloqueada, una notificación local o push según lo que se decida con Juan.
+- **Recolector:** la **misma pantalla Pagos** que el chofer (mismo componente), con los mismos endpoints. El chofer y el recolector de la unidad reciben los dos el aviso; **el primero que confirma o rechaza lo resuelve**. Al otro le llega `pago:resuelto` y el pago sale de su lista; si igual lo intenta, el backend responde `409 CONFLICTO` y la app lo quita de la lista con el mensaje tal cual. Cada pago resuelto muestra quién lo resolvió (`resueltoPor`: nombre y si fue el chofer o el recolector). Solo valida mientras su unidad tiene un turno abierto (`409 SIN_TURNO`).
 
 **Endpoints y eventos:**
 - `GET /unidades/:codigo/pago` (`422 SIN_DATOS_PAGO`), `POST /pagos` (`409 CONFLICTO` si la referencia está repetida, `422 MONTO_INVALIDO`), `GET /me/pagos`;
-- `GET /turno/pagos`, `PUT /pagos/:id`;
-- `pago:reportado`, `pago:confirmado`, `pago:rechazado`.
+- `GET /turno/pagos`, `PUT /pagos/:id` (`409 CONFLICTO` si el otro ya lo resolvió);
+- `pago:reportado`, `pago:resuelto`, `pago:confirmado`, `pago:rechazado`.
 
 **Mocks o API:** la pantalla se puede armar con mocks del contrato actual, pero **conviene esperar a que se cierre §10 con Juan** (`C:441-445`, `C:583`) para no rehacerla.
 
 **Terminada cuando:**
 - Con el backend real, un pasajero reporta un pago, al chofer de esa unidad le llega y lo confirma, y el pasajero ve «confirmado».
+- En una unidad con recolector, el pago le llega a los dos; cuando uno lo confirma, desaparece de la lista del otro.
 - La misma referencia reportada dos veces muestra el error del backend.
 - Con un monto viejo, la app muestra el monto correcto de `MONTO_INVALIDO` y el pago sale al confirmar.
 
