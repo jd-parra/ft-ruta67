@@ -115,10 +115,10 @@ test("los endpoints de pagos v2 solo llegan al adaptador HTTP con el flag encend
 test("Google y onboarding se abren según el estado de la cuenta y el rol", () => {
   assert.deepEqual([...montarNavegacion(false, null).pantallas.keys()], ["Google"]);
   assert.deepEqual([...montarNavegacion(true, null).pantallas.keys()], ["Login", "Registro"]);
-  assert.deepEqual([...montarNavegacion(false, null, "pasajeroNuevo").pantallas.keys()], ["Onboarding"]);
-  for (const cuenta of ["pasajeroCompleto", "soloTelefono"] as const) {
-    assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Tabs", "Inicio", "Mapa"]);
+  for (const cuenta of ["pasajeroNuevo", "soloTelefono"] as const) {
+    assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Onboarding"]);
   }
+  assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Mapa"]);
   for (const cuenta of ["chofer", "choferSinUnidad"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Turno", "Mapa"]);
   }

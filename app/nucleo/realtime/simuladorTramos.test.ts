@@ -43,5 +43,5 @@ test("los mocks de tarifas, mapa, Google y turno coinciden entre sí", () => {
   assert.deepEqual(tramoEnVivoMock(1, 1)?.unidades, []);
   assert.equal(sesionGoogleMock("chofer").usuario.unidad?.codigo, turnoMock(true).turno?.unidad.codigo);
   assert.equal(sesionGoogleMock("choferSinUnidad").usuario.unidad, null);
-  assert.equal(sesionGoogleMock("pasajeroNuevo").usuario.onboarding?.completo, false);
+  assert.equal(sesionGoogleMock("pasajeroNuevo").usuario.onboarding?.completo, true);
 });

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { AppText } from "@componentes/atoms/AppText";
 import { Boton } from "@componentes/atoms/Boton";
+import { CampoFormulario } from "@componentes/molecules/CampoFormulario";
 import { SelectorCategoria } from "@componentes/molecules/SelectorCategoria";
 import { CENTRO_MERIDA, MapaUnidades, mapaDisponible } from "@componentes/organisms/MapaUnidades";
 import { Pantalla } from "@componentes/templates/Pantalla";
@@ -17,6 +18,7 @@ import type { Linea, TramoGuardado } from "@nucleo/types/lineas";
 import type { Punto } from "@nucleo/types/mapa";
 
 const PASOS = {
+  telefono: { titulo: "Tu teléfono", motivo: "Tu número aparece en el pago móvil: así el chofer reconoce que el pago es tuyo." },
   ubicacion: { titulo: "Tu ubicación", motivo: "Para mostrarte primero los tramos que pasan cerca de ti." },
   tramos: { titulo: "Tus tramos", motivo: "Guarda los tramos que usas para verlos apenas abras la app." },
   categoria: {
@@ -63,8 +65,14 @@ export function OnboardingScreen() {
 
 type Paso = keyof typeof PASOS;
 
-function FormularioPaso({ paso, usuario }: { paso: Paso; usuario: { categoria: Categoria; ubicacion: Punto | null } }) {
+const TELEFONO_VALIDO = /^04\d{9}$/;
+
+function FormularioPaso({ paso, usuario }: {
+  paso: Paso;
+  usuario: { categoria: Categoria; ubicacion: Punto | null; telefono: string | null };
+}) {
   const { resolverOnboarding, logout } = useAuth();
+  const [telefono, setTelefono] = useState(usuario.telefono ?? "");
   const [ubicacion, setUbicacion] = useState<Punto | null>(usuario.ubicacion);
   const [categoria, setCategoria] = useState(usuario.categoria);
   const [tramos, setTramos] = useState<TramoGuardado[]>([]);
@@ -104,6 +112,7 @@ function FormularioPaso({ paso, usuario }: { paso: Paso; usuario: { categoria: C
     setOcupado(true);
     try {
       if (omitir) await resolverOnboarding({ paso, omitir: true });
+      else if (paso === "telefono" && TELEFONO_VALIDO.test(telefono)) await resolverOnboarding({ paso, perfil: { telefono } });
       else if (paso === "ubicacion" && ubicacion) await resolverOnboarding({ paso, perfil: { ubicacion } });
       else if (paso === "categoria") await resolverOnboarding({ paso, perfil: { categoria } });
       else if (paso === "tramos" && tramos.length) await resolverOnboarding({ paso, tramos });
@@ -115,7 +124,22 @@ function FormularioPaso({ paso, usuario }: { paso: Paso; usuario: { categoria: C
   };
 
   let contenido: ReactNode;
-  if (paso === "ubicacion") {
+  if (paso === "telefono") {
+    contenido = (
+      <CampoFormulario
+        etiqueta="Teléfono"
+        icono="call-outline"
+        value={telefono}
+        onChangeText={(t) => setTelefono(t.replace(/\D/g, ""))}
+        placeholder="04141234567"
+        keyboardType="phone-pad"
+        maxLength={11}
+        autoComplete="tel"
+        editable={!ocupado}
+        ayuda="11 dígitos, empieza por 04. Puedes darlo después: te lo pedimos antes de tu primer pago móvil."
+      />
+    );
+  } else if (paso === "ubicacion") {
     contenido = (
       <>
         <Boton titulo={USE_MOCKS ? "Usar ubicación de prueba" : "Usar mi ubicación"} icono="locate-outline" secundario
@@ -137,7 +161,8 @@ function FormularioPaso({ paso, usuario }: { paso: Paso; usuario: { categoria: C
   }
 
   const deshabilitado = ocupado || cargandoGps;
-  const sinSeleccion = (paso === "ubicacion" && !ubicacion) || (paso === "tramos" && !tramos.length);
+  const sinSeleccion = (paso === "telefono" && !TELEFONO_VALIDO.test(telefono))
+    || (paso === "ubicacion" && !ubicacion) || (paso === "tramos" && !tramos.length);
   return (
     <Pantalla
       titulo={PASOS[paso].titulo}

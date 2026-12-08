@@ -15,7 +15,7 @@ import { borrarSesion, guardarSesion, leerSesion, type SesionApp } from "./token
 
 type AccionOnboarding =
   | { paso: PasoOnboarding; omitir: true }
-  | { paso: "ubicacion" | "categoria"; perfil: DatosPerfil }
+  | { paso: "telefono" | "ubicacion" | "categoria"; perfil: DatosPerfil }
   | { paso: "tramos"; tramos: TramoGuardado[] };
 
 interface AuthValue {
