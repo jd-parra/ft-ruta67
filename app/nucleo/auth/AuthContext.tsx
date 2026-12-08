@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { login as loginApi, loginGoogle, registrar as registrarApi, type Credenciales, type DatosRegistro } from "@nucleo/api/authApi";
 import { setAuthToken, setOnUnauthorized } from "@nucleo/api/client";
-import { actualizarPerfil, guardarTramos, obtenerOnboarding, omitirPaso } from "@nucleo/api/perfilApi";
+import { actualizarPerfil as actualizarPerfilApi, guardarTramos as guardarTramosApi, obtenerOnboarding, omitirPaso } from "@nucleo/api/perfilApi";
 import { USE_MOCKS } from "@nucleo/config";
 import type { CuentaMock } from "@nucleo/mocks/v3/auth";
+import { configurarPasajeroMock } from "@nucleo/mocks/v3/pasajero";
 import { desconectarSocket } from "@nucleo/realtime/socket";
 import type { Sesion } from "@nucleo/types/auth";
 import type { DatosPerfil, PasoOnboarding, SesionV3 } from "@nucleo/types/authV3";
@@ -26,6 +27,10 @@ interface AuthValue {
   entrarConGoogle: (cuentaMock?: CuentaMock) => Promise<void>;
   resolverOnboarding: (accion: AccionOnboarding) => Promise<void>;
   recargarOnboarding: () => Promise<void>;
+  /** PATCH /me (Perfil): la sesión se queda con el usuario que devuelve el backend. */
+  actualizarPerfil: (datos: DatosPerfil) => Promise<void>;
+  /** PUT /me/tramos. Con mocks, la lista también se guarda en la sesión para recuperarla al reabrir. */
+  guardarTramos: (tramos: TramoGuardado[]) => Promise<TramoGuardado[]>;
   logout: () => Promise<void>;
 }
 
@@ -35,12 +40,20 @@ export function esSesionV3(sesion: SesionApp | null): sesion is SesionV3 {
   return sesion !== null && "version" in sesion && sesion.version === 3;
 }
 
+// Con mocks, el backend simulado del pasajero trabaja sobre el usuario y los tramos de la sesión.
+// Se configura antes de publicar la sesión: las pantallas que se montan con ella ya lo encuentran listo.
+function prepararMocks(s: SesionApp | null) {
+  if (!USE_MOCKS) return;
+  configurarPasajeroMock(esSesionV3(s) && s.usuario.rol === "pasajero" ? s.usuario : null, esSesionV3(s) ? s.tramosMock : undefined);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [sesion, setSesion] = useState<SesionApp | null>(null);
   const [cargando, setCargando] = useState(true);
 
   const limpiarSesion = useCallback(async () => {
     setAuthToken(null);
+    prepararMocks(null);
     setSesion(null);
     desconectarSocket();
     await Promise.all([borrarSesion(), detenerTurnoSegundoPlano()]);
@@ -53,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((s) => {
         if (activo && s) {
           setAuthToken(s.token);
+          prepararMocks(s);
           setSesion(s);
         }
       })
@@ -67,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const iniciar = useCallback(async (s: Sesion | SesionV3) => {
     await guardarSesion(s);
     setAuthToken(s.token);
+    prepararMocks(s);
     setSesion(s);
   }, []);
 
@@ -101,13 +116,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if ("omitir" in accion) {
       usuario = { ...usuario, onboarding: await omitirPaso(accion.paso) };
     } else if ("tramos" in accion) {
-      await guardarTramos(accion.tramos);
+      await guardarTramosApi(accion.tramos);
       usuario = { ...usuario, onboarding: await obtenerOnboarding() };
     } else {
-      usuario = await actualizarPerfil(accion.perfil);
+      usuario = await actualizarPerfilApi(accion.perfil);
       if (!usuario.onboarding) usuario = { ...usuario, onboarding: await obtenerOnboarding() };
     }
     await iniciar({ ...sesion, usuario });
+  }, [iniciar, sesion]);
+
+  const actualizarPerfil = useCallback(async (datos: DatosPerfil) => {
+    if (!esSesionV3(sesion)) return;
+    const usuario = await actualizarPerfilApi(datos);
+    // Si el backend no manda el onboarding en la respuesta, se conserva el que había.
+    await iniciar({ ...sesion, usuario: { ...usuario, onboarding: usuario.onboarding ?? sesion.usuario.onboarding } });
+  }, [iniciar, sesion]);
+
+  const guardarTramos = useCallback(async (tramos: TramoGuardado[]) => {
+    const guardados = await guardarTramosApi(tramos);
+    if (USE_MOCKS && esSesionV3(sesion)) await iniciar({ ...sesion, tramosMock: guardados });
+    return guardados;
   }, [iniciar, sesion]);
 
   const logout = useCallback(async () => {
@@ -116,8 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [limpiarSesion, sesion]);
 
   const value = useMemo(
-    () => ({ sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, logout }),
-    [sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, logout],
+    () => ({ sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, actualizarPerfil, guardarTramos, logout }),
+    [sesion, cargando, login, registrar, entrarConGoogle, resolverOnboarding, recargarOnboarding, actualizarPerfil, guardarTramos, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

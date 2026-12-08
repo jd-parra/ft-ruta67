@@ -13,7 +13,8 @@ import { colors, radius } from "@nucleo/theme";
 
 const CUENTAS: { id: CuentaMock; titulo: string }[] = [
   { id: "pasajeroNuevo", titulo: "Pasajero nuevo" },
-  { id: "pasajeroCompleto", titulo: "Pasajero con perfil listo" },
+  { id: "pasajeroCompleto", titulo: "Pasajero con perfil listo (1 tramo guardado)" },
+  { id: "pasajeroConTramos", titulo: "Pasajero con 3 tramos guardados" },
   { id: "chofer", titulo: "Chofer con unidad" },
   { id: "choferSinUnidad", titulo: "Chofer sin unidad" },
   { id: "recolector", titulo: "Recolector con unidad" },

@@ -8,8 +8,17 @@ import { colors, radius, sombra } from "@nucleo/theme";
 import type { Categoria } from "@nucleo/types/auth";
 import type { Linea, Tramo } from "@nucleo/types/lineas";
 
+/** Un tramo guardado con su línea y su «N en ruta» (null si todavía no se sabe). */
+export interface OpcionGuardada {
+  linea: Linea;
+  tramo: Tramo;
+  enRuta: number | null;
+}
+
 interface Props {
   lineas: Linea[];
+  /** Los guardados, en su orden: van primero (contrato §13, pasajero 3). */
+  guardados: OpcionGuardada[];
   /** Tramo abierto. */
   linea: Linea | null;
   tramo: Tramo | null;
@@ -21,10 +30,10 @@ const precioTexto = (montos: Tramo["precios"], c: Categoria) => (montos[c] === 0
 
 /**
  * Selector de tramos de Inicio (contrato §13, pasajero 3): la barra con el tramo abierto y, al tocarla,
- * la lista. Por ahora solo «Todos los tramos», agrupados por línea y con el precio de tu categoría;
- * los guardados llegan con la Etapa 5.
+ * la lista: primero tus tramos guardados, cada uno con su «N en ruta», y luego «Todos los tramos»,
+ * agrupados por línea y con el precio de tu categoría.
  */
-export function SelectorTramoInicio({ lineas, linea, tramo, categoria, onElegir }: Props) {
+export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria, onElegir }: Props) {
   const [abierto, setAbierto] = useState(false);
   const insets = useSafeAreaInsets();
 
@@ -62,10 +71,31 @@ export function SelectorTramoInicio({ lineas, linea, tramo, categoria, onElegir 
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.lista}>
-            <View style={styles.guardados}>
-              <Ionicons name="star-outline" size={18} color={colors.textoSuave} />
-              <AppText style={styles.suave}>Muy pronto podrás guardar tus tramos con ⭐ y verlos aquí primero.</AppText>
-            </View>
+            <AppText variant="etiqueta" style={styles.seccion}>TUS TRAMOS</AppText>
+            {guardados.length === 0 ? (
+              <View style={styles.guardados}>
+                <Ionicons name="star-outline" size={18} color={colors.textoSuave} />
+                <AppText style={styles.suave}>Toca ⭐ junto al tramo abierto para guardarlo y verlo aquí primero.</AppText>
+              </View>
+            ) : (
+              <View style={styles.grupo}>
+                {guardados.map((g) => (
+                  <FilaTramo
+                    key={"g" + g.tramo.id}
+                    linea={g.linea}
+                    tramo={g.tramo}
+                    categoria={categoria}
+                    activo={linea?.codigo === g.linea.codigo && tramo?.codigo === g.tramo.codigo}
+                    guardado
+                    enRuta={g.enRuta}
+                    onPress={() => {
+                      onElegir(g.linea, g.tramo);
+                      setAbierto(false);
+                    }}
+                  />
+                ))}
+              </View>
+            )}
 
             <AppText variant="etiqueta" style={styles.seccion}>TODOS LOS TRAMOS</AppText>
             {lineas.map((l) => (
@@ -74,35 +104,67 @@ export function SelectorTramoInicio({ lineas, linea, tramo, categoria, onElegir 
                   <View style={[styles.punto, { backgroundColor: l.color }]} />
                   <AppText style={styles.nombreLinea}>Línea {l.codigo} · {l.nombre}</AppText>
                 </View>
-                {l.tramos.map((t) => {
-                  const activo = linea?.codigo === l.codigo && tramo?.codigo === t.codigo;
-                  return (
-                    <Pressable
-                      key={t.id}
-                      onPress={() => {
-                        onElegir(l, t);
-                        setAbierto(false);
-                      }}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: activo }}
-                      style={({ pressed }) => [styles.fila, activo && styles.filaActiva, pressed && { opacity: 0.8 }]}
-                    >
-                      <View style={[styles.barraColor, { backgroundColor: t.color ?? l.color }]} />
-                      <View style={styles.flex}>
-                        <AppText style={styles.nombreTramo}>{t.nombre}</AppText>
-                        <AppText variant="etiqueta">{t.km} km{t.vueltaIgualIda ? "" : " · la vuelta va por otro camino"}</AppText>
-                      </View>
-                      <AppText style={styles.precio}>{precioTexto(t.precios, categoria)}</AppText>
-                      {activo && <Ionicons name="checkmark-circle" size={20} color={colors.primario} />}
-                    </Pressable>
-                  );
-                })}
+                {l.tramos.map((t) => (
+                  <FilaTramo
+                    key={t.id}
+                    linea={l}
+                    tramo={t}
+                    categoria={categoria}
+                    activo={linea?.codigo === l.codigo && tramo?.codigo === t.codigo}
+                    guardado={guardados.some((g) => g.linea.codigo === l.codigo && g.tramo.codigo === t.codigo)}
+                    onPress={() => {
+                      onElegir(l, t);
+                      setAbierto(false);
+                    }}
+                  />
+                ))}
               </View>
             ))}
           </ScrollView>
         </View>
       </Modal>
     </>
+  );
+}
+
+interface PropsFila {
+  linea: Linea;
+  tramo: Tramo;
+  categoria: Categoria;
+  activo: boolean;
+  guardado: boolean;
+  /** Solo en «Tus tramos». */
+  enRuta?: number | null;
+  onPress: () => void;
+}
+
+function FilaTramo({ linea, tramo, categoria, activo, guardado, enRuta, onPress }: PropsFila) {
+  const conEnRuta = enRuta !== undefined;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: activo }}
+      accessibilityLabel={`${tramo.nombre}${conEnRuta && enRuta != null ? `, ${enRuta} en ruta` : ""}${guardado ? ", guardado" : ""}`}
+      style={({ pressed }) => [styles.fila, activo && styles.filaActiva, pressed && { opacity: 0.8 }]}
+    >
+      <View style={[styles.barraColor, { backgroundColor: tramo.color ?? linea.color }]} />
+      <View style={styles.flex}>
+        <AppText style={styles.nombreTramo}>{tramo.nombre}</AppText>
+        <AppText variant="etiqueta">
+          {conEnRuta ? `Línea ${linea.codigo} · ${linea.nombre}` : `${tramo.km} km${tramo.vueltaIgualIda ? "" : " · la vuelta va por otro camino"}`}
+        </AppText>
+        {conEnRuta && enRuta != null && (
+          <View style={styles.enRuta}>
+            <Ionicons name="bus" size={12} color={colors.exito} />
+            <AppText style={styles.enRutaTexto}>{enRuta} en ruta</AppText>
+          </View>
+        )}
+      </View>
+      {guardado && !conEnRuta && <Ionicons name="star" size={16} color={colors.aviso} />}
+      <AppText style={styles.precio}>{precioTexto(tramo.precios, categoria)}</AppText>
+      {activo && <Ionicons name="checkmark-circle" size={20} color={colors.primario} />}
+    </Pressable>
   );
 }
 
@@ -133,4 +195,9 @@ const styles = StyleSheet.create({
   filaActiva: { borderColor: colors.primario },
   barraColor: { width: 4, alignSelf: "stretch", borderRadius: 2 },
   nombreTramo: { fontWeight: "600" },
+  enRuta: {
+    flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginTop: 2,
+    backgroundColor: colors.exitoClaro, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2,
+  },
+  enRutaTexto: { fontSize: 12, fontWeight: "700", color: colors.exito },
 });

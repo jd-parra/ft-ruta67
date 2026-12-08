@@ -40,7 +40,8 @@ export interface SesionGoogle {
 }
 
 export type PasoOnboarding = Onboarding["pasos"][number]["id"];
-export type DatosPerfil = Partial<Pick<Usuario, "telefono" | "ubicacion" | "categoria">>;
+/** `PATCH /me` (§8.1): `{ nombre?, telefono?, categoria?, ubicacion?: { lat, lng } | null }`. */
+export type DatosPerfil = Partial<Pick<Usuario, "nombre" | "ubicacion" | "categoria">> & { telefono?: string };
 
 export interface SesionV3 extends SesionGoogle {
   version: 3;

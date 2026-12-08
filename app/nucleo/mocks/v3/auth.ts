@@ -2,15 +2,21 @@ import type { Onboarding, SesionGoogle, Usuario } from "../../types/authV3";
 import { PERMISOS_MOCK, UNIDAD_MOCK } from "./chofer";
 import { idMock } from "./lineas";
 
-export type CuentaMock = "pasajeroNuevo" | "pasajeroCompleto" | "chofer" | "choferSinUnidad" | "recolector" | "recolectorSinUnidad";
+export type CuentaMock =
+  | "pasajeroNuevo" | "pasajeroCompleto" | "chofer" | "choferSinUnidad" | "recolector" | "recolectorSinUnidad" | "pasajeroConTramos";
+
+const CUENTAS: CuentaMock[] = ["pasajeroNuevo", "pasajeroCompleto", "chofer", "choferSinUnidad", "recolector", "recolectorSinUnidad", "pasajeroConTramos"];
+
+/** Id del usuario de cada cuenta de prueba (el backend simulado del pasajero lo usa para sus tramos guardados). */
+export const idCuentaMock = (cuenta: CuentaMock) => idMock(CUENTAS.indexOf(cuenta) + 401);
 
 export function sesionGoogleMock(cuenta: CuentaMock): SesionGoogle {
   const nuevo = cuenta === "pasajeroNuevo";
   const chofer = cuenta === "chofer" || cuenta === "choferSinUnidad";
   const recolector = cuenta === "recolector" || cuenta === "recolectorSinUnidad";
-  const codigo = ["pasajeroNuevo", "pasajeroCompleto", "chofer", "choferSinUnidad", "recolector", "recolectorSinUnidad"].indexOf(cuenta) + 401;
+  const codigo = CUENTAS.indexOf(cuenta) + 401;
   const usuario: Usuario = {
-    id: idMock(codigo), nombre: chofer ? "Luis Chofer" : recolector ? "Pedro Recolector" : "Ana Pasajera",
+    id: idCuentaMock(cuenta), nombre: chofer ? "Luis Chofer" : recolector ? "Pedro Recolector" : "Ana Pasajera",
     correo: cuenta + "@example.com", fotoUrl: null, telefono: nuevo ? null : "04140000" + codigo,
     rol: chofer ? "chofer" : recolector ? "recolector" : "pasajero", categoria: "general",
     ubicacion: null, lineas: [], creadoEn: new Date().toISOString(),

@@ -66,13 +66,13 @@ function montarNavegacion(pagosV2: boolean, rol: string | null, google?: CuentaM
   return { pantallas, cargadas };
 }
 
-test("apagado: pasajero abre Inicio, Precios y Mapa; chofer Turno y Mapa; recolector Mi unidad y Mapa", () => {
+test("apagado: pasajero abre Inicio, Precios, Mapa y Perfil; chofer Turno y Mapa; recolector Mi unidad y Mapa", () => {
   const pasajero = montarNavegacion(false, "pasajero");
   const chofer = montarNavegacion(false, null, "chofer");
   const recolector = montarNavegacion(false, null, "recolector");
   // Recolector con el backend v2 (sin Google): el interruptor de ubicación de antes.
   const recolectorV2 = montarNavegacion(false, "recolector");
-  assert.deepEqual([...pasajero.pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
+  assert.deepEqual([...pasajero.pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa", "Perfil"]);
   assert.equal(pasajero.pantallas.get("Precios")?.getComponent?.(), "PreciosScreen");
   assert.deepEqual([...chofer.pantallas.keys()], ["Turno", "Mapa"]);
   assert.equal(chofer.pantallas.get("Turno")?.component, "TurnoScreen");
@@ -132,7 +132,7 @@ test("Google y onboarding se abren según el estado de la cuenta y el rol", () =
   for (const cuenta of ["pasajeroNuevo", "soloTelefono"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Onboarding"]);
   }
-  assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa"]);
+  assert.deepEqual([...montarNavegacion(false, null, "pasajeroCompleto").pantallas.keys()], ["Tabs", "Inicio", "Precios", "Mapa", "Perfil"]);
   for (const cuenta of ["chofer", "choferSinUnidad"] as const) {
     assert.deepEqual([...montarNavegacion(false, null, cuenta).pantallas.keys()], ["Turno", "Mapa"]);
   }

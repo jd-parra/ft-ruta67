@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "@react-navigation/native";
@@ -10,14 +10,16 @@ import { CajaUnidad } from "@componentes/molecules/CajaUnidad";
 import { EstadoCargando, EstadoVacio } from "@componentes/molecules/EstadoVacio";
 import { Segmentado } from "@componentes/molecules/Segmentado";
 import { MapaUnidades, mapaDisponible } from "@componentes/organisms/MapaUnidades";
-import { SelectorTramoInicio } from "@componentes/organisms/SelectorTramoInicio";
+import { SelectorTramoInicio, type OpcionGuardada } from "@componentes/organisms/SelectorTramoInicio";
 import { useMiUbicacion } from "@hooks/useMiUbicacion";
 import { useTramoEnVivo, type TramoElegido } from "@hooks/useTramoEnVivo";
+import { useTramosGuardados } from "@hooks/useTramosGuardados";
 import { mensajeDeError } from "@nucleo/api/errores";
 import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
 import { USE_MOCKS } from "@nucleo/config";
 import { sinSenal } from "@nucleo/mapa/tramoEnVivo";
+import { claveGuardado, estaGuardado, guardadosConTramo } from "@nucleo/mapa/tramosGuardados";
 import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
 import { colors, radius } from "@nucleo/theme";
 import type { Linea, Tramo, TramoEnVivo } from "@nucleo/types/lineas";
@@ -27,7 +29,8 @@ type Vista = "mapa" | "cajas";
 
 /** Inicio del pasajero (contrato §13, pasajero 3): mapa interactivo del tramo elegido, o sus autobuses en cajas. */
 export function InicioScreen() {
-  const { sesion, logout } = useAuth();
+  const { sesion } = useAuth();
+  const { guardados, enRuta: enRutaGuardados, guardando, cargarInicio, alternar } = useTramosGuardados();
   const enfocada = useIsFocused();
   const categoria = sesion?.usuario.categoria ?? "general";
   const primerNombre = sesion?.usuario.nombre.split(" ")[0] ?? "";
@@ -39,24 +42,37 @@ export function InicioScreen() {
   const [elegido, setElegido] = useState<TramoElegido | null>(null);
   const [vista, setVista] = useState<Vista>("mapa");
   const [resaltada, setResaltada] = useState<{ codigo: number; vez: number } | null>(null);
+  const [errorEstrella, setErrorEstrella] = useState<string | null>(null);
 
+  // Al abrir: GET /inicio (los guardados y el primero, `abierto`) junto con todas las líneas para el selector.
   useEffect(() => {
     let vigente = true;
-    obtenerLineas()
-      .then((lista) => {
+    Promise.all([obtenerLineas(), cargarInicio()])
+      .then(([lista, inicio]) => {
         if (!vigente) return;
         // Con mocks, las paradas que puso el chofer (backend simulado) también se ven aquí, como en el Mapa.
         setLineas(USE_MOCKS ? aplicarParadasMock(lista) : lista);
         setErrorLineas(null);
-        // Sin tramos guardados (Etapa 5), abre el primero.
+        // Abre `abierto` (el primero de los guardados); sin guardados, el primer tramo de la lista.
         const primera = lista.find((l) => l.tramos.length);
-        setElegido((prev) => prev ?? (primera ? { lineaCodigo: primera.codigo, tramoCodigo: primera.tramos[0].codigo } : null));
+        const abierto = inicio.abierto
+          ? { lineaCodigo: inicio.abierto.linea.codigo, tramoCodigo: inicio.abierto.tramo.codigo }
+          : primera ? { lineaCodigo: primera.codigo, tramoCodigo: primera.tramos[0].codigo } : null;
+        setElegido((prev) => prev ?? abierto);
       })
       .catch((e) => vigente && setErrorLineas(mensajeDeError(e, "No se pudieron cargar las líneas")));
     return () => {
       vigente = false;
     };
-  }, [intentoLineas]);
+  }, [intentoLineas, cargarInicio]);
+
+  // Al volver a Inicio (p. ej. desde Perfil) se actualizan los guardados y su «N en ruta», sin cambiar el tramo abierto.
+  const yaEnfocada = useRef(false);
+  useEffect(() => {
+    if (!enfocada) return;
+    if (yaEnfocada.current) cargarInicio().catch(() => undefined);
+    yaEnfocada.current = true;
+  }, [enfocada, cargarInicio]);
 
   const { vivo, error, cargando, ahora, recargar } = useTramoEnVivo(elegido, { token: sesion?.token ?? null, activo: enfocada });
 
@@ -73,7 +89,28 @@ export function InicioScreen() {
   const elegir = (l: Linea, t: Tramo) => {
     setElegido({ lineaCodigo: l.codigo, tramoCodigo: t.codigo });
     setResaltada(null);
+    setErrorEstrella(null);
   };
+
+  const guardado = Boolean(elegido && guardados && estaGuardado(guardados, elegido.lineaCodigo, elegido.tramoCodigo));
+  const tocarEstrella = () => {
+    if (!elegido) return;
+    setErrorEstrella(null);
+    // El límite de 10 lo pone el backend: su mensaje se muestra tal cual (§4).
+    alternar(elegido.lineaCodigo, elegido.tramoCodigo).catch((e) => setErrorEstrella(mensajeDeError(e, "No se pudo guardar el tramo")));
+  };
+
+  // «Tus tramos» del selector: el abierto cuenta con lo que llega en vivo; los demás, con el último GET /inicio.
+  const opcionesGuardadas = useMemo<OpcionGuardada[]>(
+    () => (lineas && guardados ? guardadosConTramo(guardados, lineas) : []).map(({ guardado: g, linea: l, tramo: t }) => ({
+      linea: l,
+      tramo: t,
+      enRuta: vivo && vivo.linea.codigo === l.codigo && vivo.tramo.codigo === t.codigo
+        ? vivo.enRuta
+        : enRutaGuardados[claveGuardado(g)] ?? null,
+    })),
+    [lineas, guardados, enRutaGuardados, vivo],
+  );
 
   const tocarUnidad = (codigo: number) => {
     setResaltada((prev) => ({ codigo, vez: (prev?.vez ?? 0) + 1 }));
@@ -88,9 +125,6 @@ export function InicioScreen() {
     <SafeAreaView style={styles.raiz} edges={["top"]}>
       <View style={styles.encabezado}>
         <AppText variant="titulo" style={styles.flex}>Hola, {primerNombre}</AppText>
-        <Pressable onPress={() => void logout()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cerrar sesión" style={styles.redondo}>
-          <Ionicons name="log-out-outline" size={22} color={colors.primarioOscuro} />
-        </Pressable>
       </View>
 
       {errorLineas && !lineas ? (
@@ -104,13 +138,24 @@ export function InicioScreen() {
           <View style={styles.controles}>
             <View style={styles.filaSelector}>
               <View style={styles.flex}>
-                <SelectorTramoInicio lineas={lineas} linea={linea} tramo={tramo} categoria={categoria} onElegir={elegir} />
+                <SelectorTramoInicio lineas={lineas} guardados={opcionesGuardadas} linea={linea} tramo={tramo} categoria={categoria} onElegir={elegir} />
               </View>
-              {/* Guardar tramos llega con la Etapa 5. */}
-              <Pressable disabled accessibilityRole="button" accessibilityLabel="Guardar tramo (muy pronto)" accessibilityState={{ disabled: true }} style={[styles.redondo, styles.estrella]}>
-                <Ionicons name="star-outline" size={22} color={colors.textoSuave} />
+              <Pressable
+                onPress={tocarEstrella}
+                disabled={!elegido || !guardados || guardando}
+                accessibilityRole="button"
+                accessibilityLabel={guardado ? "Quitar de tus tramos" : "Guardar tramo"}
+                accessibilityState={{ selected: guardado, disabled: !elegido || !guardados || guardando }}
+                style={({ pressed }) => [styles.redondo, styles.estrella, (guardando || pressed) && { opacity: 0.6 }]}
+              >
+                <Ionicons name={guardado ? "star" : "star-outline"} size={22} color={guardado ? colors.aviso : colors.primarioOscuro} />
               </Pressable>
             </View>
+            {errorEstrella && (
+              <Pressable onPress={() => setErrorEstrella(null)} accessibilityRole="alert" accessibilityHint="Toca para cerrar">
+                <BannerAviso tono="error" icono="star-outline" titulo="No se guardó el tramo" mensaje={errorEstrella} />
+              </Pressable>
+            )}
             <View style={styles.filaVista}>
               <View style={[styles.enRuta, { backgroundColor: colors.exitoClaro }]}>
                 <Ionicons name="bus" size={14} color={colors.exito} />
@@ -252,7 +297,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   encabezado: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   redondo: { padding: 8, borderRadius: radius.pill, backgroundColor: colors.primarioClaro },
-  estrella: { opacity: 0.5, padding: 12 },
+  estrella: { padding: 12 },
   controles: { paddingHorizontal: 20, gap: 10, paddingBottom: 12 },
   filaSelector: { flexDirection: "row", alignItems: "center", gap: 10 },
   filaVista: { flexDirection: "row", alignItems: "center", gap: 10 },

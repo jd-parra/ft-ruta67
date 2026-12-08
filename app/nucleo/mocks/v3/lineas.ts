@@ -58,6 +58,42 @@ const chorros: Tramo = {
   },
 };
 
+// Línea 5, hacia el páramo: ocho tramos cortos que salen del Centro. Con los tres de arriba suman 11,
+// para probar con mocks el límite de 10 tramos guardados (plan v3, Etapa 5).
+const COLOR_TABAY = "#047857";
+const avUniversidad: [number, number] = [8.605, -71.135];
+const DESTINOS_TABAY: [nombre: string, km: number, punto: [number, number]][] = [
+  ["Santa Rosa", 4, [8.615, -71.125]],
+  ["La Hechicera", 5, [8.625, -71.14]],
+  ["Los Llanitos", 6, [8.618, -71.105]],
+  ["El Valle", 8, [8.645, -71.12]],
+  ["San Rafael", 9, [8.628, -71.095]],
+  ["Mucunután", 10, [8.64, -71.09]],
+  ["Tabay", 11, [8.635, -71.075]],
+  ["La Mucuy", 14, [8.65, -71.06]],
+];
+
+function tramoTabay([nombre, km, punto]: (typeof DESTINOS_TABAY)[number], i: number): Tramo {
+  const p = (n: number, sentido: Parada["sentido"], orden: number, nombreParada: string, [lat, lng]: [number, number]): Parada =>
+    ({ id: idMock(150 + i * 4 + n), sentido, orden, nombre: nombreParada, lat, lng, tipo: "fija", suspendida: null, provisional: null });
+  const completa = km <= 10 ? 28000 : 99000;
+  return {
+    id: idMock(51 + i), codigo: i + 1, nombre: `Centro – ${nombre}`, km, color: COLOR_TABAY,
+    tarifaManual: null, tarifaCompleta: completa, precios: { general: completa, estudiante: completa / 2, exonerado: completa / 2 },
+    vueltaIgualIda: true,
+    recorridos: {
+      ida: {
+        sentido: "ida", desde: "Centro", hasta: nombre, trazo: [centro, avUniversidad, punto],
+        paradas: [p(0, "ida", 1, "Av. Universidad", avUniversidad), p(1, "ida", 2, nombre, punto)],
+      },
+      vuelta: {
+        sentido: "vuelta", desde: nombre, hasta: "Centro", trazo: [punto, avUniversidad, centro],
+        paradas: [p(2, "vuelta", 1, nombre, punto), p(3, "vuelta", 2, "Av. Universidad", avUniversidad)],
+      },
+    },
+  };
+}
+
 export function lineasMock(ahora = Date.now()): Linea[] {
   const hasta = new Date(ahora + 2 * 60 * 60_000).toISOString();
   return [
@@ -81,6 +117,10 @@ export function lineasMock(ahora = Date.now()): Linea[] {
           vuelta: { ...vuelta, paradas: [parada(104, "vuelta", "Ejido", [8.547, -71.24])] },
         },
       }, laParroquia],
+    },
+    {
+      id: idMock(5), codigo: 5, nombre: "Mérida – Tabay", tipo: "suburbana", color: COLOR_TABAY,
+      tramos: DESTINOS_TABAY.map(tramoTabay),
     },
   ];
 }

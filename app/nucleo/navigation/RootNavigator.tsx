@@ -12,12 +12,14 @@ import { MiUnidadScreen } from "@pantallas/recolector/MiUnidadScreen";
 import { TurnoScreen } from "@pantallas/recolector/TurnoScreen";
 import { colors } from "@nucleo/theme";
 import { TurnoProvider } from "@hooks/useTurno";
+import { TramosGuardadosProvider } from "@hooks/useTramosGuardados";
 import { GoogleScreen } from "@pantallas/auth/GoogleScreen";
 import { OnboardingScreen } from "@pantallas/auth/OnboardingScreen";
 import { LoginScreen } from "@pantallas/auth/LoginScreen";
 import { RegistroScreen } from "@pantallas/auth/RegistroScreen";
 import { MapaScreen } from "@pantallas/comunes/MapaScreen";
 import { InicioScreen } from "@pantallas/pasajero/InicioScreen";
+import { PerfilScreen } from "@pantallas/pasajero/PerfilScreen";
 import type {
   AuthStackParams,
   ChoferTabsParams,
@@ -46,6 +48,7 @@ const ICONOS: Record<string, [NombreIcono, NombreIcono]> = {
   MiUnidad: ["bus", "bus-outline"],
   Mapa: ["map", "map-outline"],
   Precios: ["pricetags", "pricetags-outline"],
+  Perfil: ["person-circle", "person-circle-outline"],
 };
 
 const opcionesTabs = ({ route }: { route: { name: string } }): BottomTabNavigationOptions => ({
@@ -76,18 +79,22 @@ function PasajeroTabsNavigator() {
         </>
       )}
       <PasajeroTabs.Screen name="Mapa" component={MapaScreen} />
+      {!PAGOS_V2 && <PasajeroTabs.Screen name="Perfil" component={PerfilScreen} />}
     </PasajeroTabs.Navigator>
   );
 }
 
+// Los tramos guardados envuelven las pestañas: Inicio y Perfil ven la misma lista.
 function PasajeroNavigator() {
   return (
-    <PasajeroStack.Navigator screenOptions={{ headerShown: false }}>
-      <PasajeroStack.Screen name="Tabs" component={PasajeroTabsNavigator} />
-      {PAGOS_V2 && (
-        <PasajeroStack.Screen name="Recargar" getComponent={() => (require("@pantallas/pasajero/RecargarScreen")).RecargarScreen} options={{ animation: "slide_from_bottom" }} />
-      )}
-    </PasajeroStack.Navigator>
+    <TramosGuardadosProvider>
+      <PasajeroStack.Navigator screenOptions={{ headerShown: false }}>
+        <PasajeroStack.Screen name="Tabs" component={PasajeroTabsNavigator} />
+        {PAGOS_V2 && (
+          <PasajeroStack.Screen name="Recargar" getComponent={() => (require("@pantallas/pasajero/RecargarScreen")).RecargarScreen} options={{ animation: "slide_from_bottom" }} />
+        )}
+      </PasajeroStack.Navigator>
+    </TramosGuardadosProvider>
   );
 }
 

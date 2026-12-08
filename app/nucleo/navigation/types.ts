@@ -3,7 +3,7 @@ import type { CompositeNavigationProp, NavigatorScreenParams } from "@react-navi
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 export type AuthStackParams = { Login: undefined; Registro: undefined; Google: undefined; Onboarding: undefined };
-export type PasajeroTabsParams = { Inicio: undefined; Precios: undefined; Pagar: undefined; Historial: undefined; Mapa: undefined };
+export type PasajeroTabsParams = { Inicio: undefined; Precios: undefined; Pagar: undefined; Historial: undefined; Mapa: undefined; Perfil: undefined };
 // Recargar se abre encima de las pestañas.
 export type PasajeroStackParams = { Tabs: NavigatorScreenParams<PasajeroTabsParams>; Recargar: undefined };
 // Recolector con pagos v2 (Cobrar, Cobros, Mi línea), o con el backend v2 sin Google (Turno = interruptor de ubicación).
