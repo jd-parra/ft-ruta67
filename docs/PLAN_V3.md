@@ -7,9 +7,10 @@ Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son s
 
 ## Estado al 2026-12-18
 
-- **Integrado / confirmado:** backend publicado en `bk-ruta67/feat/ruta67_v3` (`1f0400b`, 228 pruebas); Etapa 3 integrada en la rama oficial de la app mediante `541e840`, con base `da4476c`. Según el item 4, las etapas 5 y 6 están completadas en la app con mocks.
-- **En curso:** sigue abierta la verificación del item 5 sobre la Etapa 3; su integración no equivale a verificación final.
-- **Pendiente / no confirmado:** la conexión de las etapas 5 y 6 con los pasos correspondientes del backend aún no está confirmada aquí. La Etapa 7 (pago móvil y participación del recolector) sigue sin definirse; no se estima ni se detalla.
+- **Frontend implementado:** etapas 1-6 integradas y funcionando con mocks. La Etapa 3 entró a la rama `feat/ruta67_v3` mediante `541e840`; `pnpm typecheck` está verde y `pnpm test` pasa 67/67 pruebas.
+- **Backend implementado, no desplegado:** `bk-ruta67/feat/ruta67_v3`, commit `1f0400b`, con 228 pruebas. `main` y el servidor siguen en v2; la publicación del v3 espera la integración y aceptación de la app contra la API real.
+- **Falta en frontend:** conectar y validar contra la API real los flujos de las etapas 2-6. La autenticación Google requiere credenciales y dev build; el segundo plano de ubicación requiere prueba en teléfono real.
+- **Pendiente de decisión/entrega:** la Etapa 7 (pago móvil y participación del recolector) espera la definición de §10 con Juan. La Etapa 8 requiere elegir teselas de producción y completar prueba de campo.
 
 ---
 
@@ -25,7 +26,7 @@ Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son s
 | Leaflet dentro de la app (sin unpkg) | `componentes/organisms/mapa/leaflet.generado.ts`, `scripts/empaquetarLeaflet.ts` | §16 (`C:579`) |
 | Mapa: pin que se puede arrastrar, paradas fijas, provisionales y suspendidas, ida y vuelta, color por tramo | `componentes/organisms/MapaUnidades.tsx`, `nucleo/mapa/recorridos.ts` (con pruebas) | §5, §13 |
 
-**Lo que falta del turno para el v3:** hoy «En turno» es un interruptor que solo manda la ubicación. En el v3 el envío arranca **después de `POST /turno`** y se apaga con `DELETE /turno` (§8.5). Eso va en la Etapa 4.
+**Estado del turno:** el flujo v3 de `POST /turno`, `DELETE /turno` y ubicación está implementado en la Etapa 4 con mocks. Falta validarlo en un teléfono real con el dev build y el backend v3.
 
 **El contrato ya respondió todas las preguntas** que dejaba el primer borrador de este plan (ver §6). El plan ya las incorpora.
 
@@ -109,10 +110,10 @@ Todo lo nativo va en **un único** `eas build --profile development --platform a
 
 | Entra o sale | Qué | Estado |
 |---|---|---|
-| ➕ Entra | **Inicio de sesión con Google**: `@react-native-google-signin/google-signin`, la versión gratuita, con su plugin de Expo | Por instalar (Etapa 2) |
+| ➕ Entra | **Inicio de sesión con Google**: `@react-native-google-signin/google-signin`, la versión gratuita, con su plugin de Expo | Dependencia instalada; credenciales y dev build pendientes para probar el ingreso real |
 | ➕ Entra | **Ubicación en segundo plano**: `expo-task-manager`, permiso «todo el tiempo» y servicio en primer plano (`app.json:36-44`) | ✅ Ya en la rama |
 | = Quedan | NFC, HCE, cámara, QR, SVG, tweetnacl, get-random-values y el permiso NFC: pagos del v2 ocultos (§1), para reactivar sin otro build | — |
-| ➕ Entra | **Notificaciones**: `expo-notifications`, para avisar al chofer de un pago con la pantalla bloqueada (recomendación del contrato, `C:439`) | Por instalar (Etapa 1) |
+| ➕ Entra | **Notificaciones**: `expo-notifications`, para avisar al chofer de un pago con la pantalla bloqueada (recomendación del contrato, `C:439`) | Dependencia instalada; el uso para pagos depende de la definición de la Etapa 7 |
 | = Queda | `expo-sqlite` (pagos del v2 ocultos) y `expo-audio` (para el sonido del aviso de pago) | |
 
 **Sobre `expo-notifications`:** meter la librería en este build sirve para notificaciones **locales**, por ejemplo una notificación cuando llega `pago:reportado` con la app en segundo plano mientras el socket siga vivo. Las notificaciones **push** desde el servidor necesitan además un proyecto de Firebase y su `google-services.json` en `app.json` (`android.googleServicesFile`), y ese archivo también se compila en el APK. **Para no hacer otro build si después se decide usar push, conviene configurar Firebase ahora** (ver §5). Si no, la librería entra igual y el push queda para el build de producción.
@@ -181,8 +182,8 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
   - `tramos`, con los tramos sugeridos cerca de la ubicación;
   - `categoria`, reusando `SelectorCategoria`.
 
-  Cada paso explica para qué sirve y los opcionales tienen «Ahora no». Al reabrir la app se recuperan la sesión y el progreso del onboarding. En esta etapa, tener `telefono` pendiente no bloquea Inicio, aunque el backend devuelva `completo: false`.
-- **Rutas por rol** en `RootNavigator.tsx`: `pasajero` y `chofer`. `admin_linea` y `central` siguen en «usa el panel web» (con el `403 SIN_ACCESO` que corresponda).
+  Cada paso explica para qué sirve y los opcionales tienen «Ahora no». En categoría, elegir «General» confirma la tarifa general; «Ahora no» omite ese paso y mantiene la tarifa general. El onboarding queda completo cuando cada paso está resuelto o expresamente omitido. Al reabrir la app se recuperan la sesión y el progreso. El teléfono pendiente no bloquea Inicio, pero sí el pago móvil.
+- **Rutas por rol** en `RootNavigator.tsx`: `pasajero`, `chofer` y `recolector` usan la app; solo `admin_linea` y `central` acceden al panel web. Los roles sin acceso al panel reciben `403 SIN_ACCESO`.
 - `LoginScreen` y `RegistroScreen` se reemplazan (1.B), salvo que se apruebe el respaldo con clave.
 
 **Endpoints:**
@@ -206,7 +207,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
   - el mapa con el recorrido (ida y vuelta si son distintas), las paradas (las provisionales en otro estilo, ya hecho) y «N en ruta»;
   - tu ubicación siempre visible;
   - un selector **Mapa / Cajas** (`Segmentado`). En Cajas, una tarjeta por autobús: número, placa, «hacia …», estado («sale en 10 min», «sin hora», «ya no sale hoy») y «sin señal» si `ubicacion` es `null`;
-  - **al tocar un autobús**, en una caja o en el mapa, el mapa lo centra y lo pinta de otro color. Falta en `MapaUnidades`: un mensaje «unidad tocada» y una clase de resaltado;
+  - **al tocar un autobús**, en una caja o en el mapa, el mapa lo centra y lo resalta; está implementado en `InicioScreen` y `MapaUnidades`;
   - el botón ⭐ queda deshabilitado hasta la Etapa 5.
 - **Precios:** las líneas y sus tramos con el precio de tu categoría (`Tramo.precios`) y el aviso de aumento (`tabulador próximo`, `tarifa:aviso`).
 - **`useTramoEnVivo`:** pide `en-vivo` al elegir un tramo y emite `tramo:escuchar`/`tramo:dejar` al cambiar. Aplica `unidad:ubicacion`, `unidad:estado` y `tramo:actualizado`, y cuenta los minutos de salida contra la hora actual.
@@ -216,7 +217,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 - `GET /lineas` (§8.2), `GET /publico/tarifas`, `GET /lineas/:l/tramos/:t/en-vivo`, `GET /mapa/unidades?tramos=`;
 - socket: `tramo:escuchar`/`tramo:dejar`, `unidad:ubicacion`, `unidad:estado`, `tramo:actualizado`, `tarifa:aviso` (§11, `C:449-465`).
 
-**Mocks o API:** con mocks y el simulador de la Etapa 1. La API real llega con los pasos 3 y 4 del backend.
+**Estado:** implementada con mocks y el simulador de la Etapa 1. Los pasos 3 y 4 del backend están implementados; conectar la app a la API real sigue pendiente.
 
 **Terminada cuando:**
 - Con mocks, al elegir un tramo se ven sus dos recorridos (en el mock hay uno con la vuelta distinta), sus paradas de los tres estilos y sus unidades moviéndose.
@@ -239,13 +240,13 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
   - **Fuera de servicio** (`DELETE /turno`, y se apaga la ubicación);
   - **Terminé por hoy** (`DELETE /turno?finJornada=true`), solo si tiene `permisos.cerrarJornada`.
 
-  El cierre por el backend (`turno:cerrado`, `SIN_TURNO`) ya está hecho; hay que conectarlo a esta pantalla para que vuelva a Empezar turno. El `409 SIN_TURNO` ya trae el motivo en `mensaje` (que la app muestra tal cual) y en `detalle.motivo` (`C:198`); se usa `detalle.motivo` para elegir el mismo texto que con `turno:cerrado`.
+  El cierre por el backend (`turno:cerrado`, `SIN_TURNO`) está conectado a la pantalla y detiene la ubicación; el `409 SIN_TURNO` conserva el motivo para mostrarlo igual que el evento socket. La validación en teléfono real sigue pendiente.
 - **Paradas:**
   - «Poner parada provisional»: pin en el mapa, nombre, motivo y horas (1-12). El backend la ubica sola en el recorrido (`C:322`);
   - «Hoy no paro aquí» sobre una fija, y quitar las provisionales propias.
 - **Mapa del chofer:** su unidad resaltada, con los datos de `GET /turno` en vez del paquete (`MapaScreen.tsx:42`).
 - **Recolector: Mi unidad (§13 «App: recolector» 1):** `GET /turno` responde `{ turno, unidad, permisos: null }`. Muestra su unidad y el turno actual (tramo, sentido, en parada o en ruta) **solo para ver**; sin turno, «La unidad no ha salido». Con `409 SIN_UNIDAD`, la misma espera que el chofer. Se actualiza con `unidad:estado`, que el backend le manda a su usuario. No ve Empezar turno, Paradas ni manda ubicación (el backend responde `403 ROL_INVALIDO`).
-- **Navegación:** el chofer ve Turno, Paradas y Mapa; el recolector ve Mi unidad. Hoy `RootNavigator.tsx:146` manda a los dos al mismo navegador con la pestaña Turno: hay que separarlos.
+- **Navegación:** implementada por separado: el chofer ve Turno, Paradas y Mapa; el recolector ve Mi unidad.
 - **1.B:** Mi línea se reemplaza, `enviarUbicacion` pasa a `choferApi` y el `Rol` del v3 suma `recolector` (se queda al lado de `chofer`, cambio 2026-12-07). El paquete, `nucleo/db`, `expo-sqlite` y el resto de `recolectorApi` **se quedan**, ocultos con los pagos v2 (§1).
 - **Fuera de alcance:** editar el recorrido y las paradas fijas con `editarParadas` (`C:326`). Es **L** en la app; el admin de la línea lo hace desde el panel. Se puede agregar después.
 
@@ -273,7 +274,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 
 **Endpoints:** `GET /inicio`, `GET/PUT /me/tramos`, `PATCH /me`.
 
-**Mocks o API:** con mocks. La API real llega con el paso 6 del backend.
+**Estado:** implementada con mocks. El paso 6 del backend está implementado; conectar la app a la API real sigue pendiente.
 
 **Terminada cuando:**
 - Guardar un tramo lo pone en el selector y reabrir la app abre el primero.
@@ -290,7 +291,7 @@ Las etapas siguen el orden del backend (§15, `C:546-556`). Cada una se puede ha
 
 **Endpoints:** `GET /lugares/buscar?q=`, `GET /destino?lat=&lng=&origenLat=&origenLng=`, y `tramo:escuchar` con los tramos del resultado.
 
-**Mocks o API:** con mocks. La API real llega con el paso 7 del backend.
+**Estado:** implementada con mocks. El paso 7 del backend está implementado; conectar la app a la API real sigue pendiente.
 
 **Terminada cuando:**
 - Con mocks, una búsqueda con resultados exactos y otra sin ellos (que cae en `cercanos`) se muestran bien, en cajas y en el mapa.
