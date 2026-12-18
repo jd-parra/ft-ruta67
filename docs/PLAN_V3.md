@@ -5,6 +5,12 @@ Apoyo: `docs/ANALISIS_V3.md`, sobre todo §6. Este documento no cambia código.
 
 Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son secciones y líneas de `docs/CONTRATO_V3.md`.
 
+## Estado al 2026-12-18
+
+- **Integrado / confirmado:** backend publicado en `bk-ruta67/feat/ruta67_v3` (`1f0400b`, 228 pruebas); Etapa 3 integrada en la rama oficial de la app mediante `541e840`, con base `da4476c`. Según el item 4, las etapas 5 y 6 están completadas en la app con mocks.
+- **En curso:** sigue abierta la verificación del item 5 sobre la Etapa 3; su integración no equivale a verificación final.
+- **Pendiente / no confirmado:** la conexión de las etapas 5 y 6 con los pasos correspondientes del backend aún no está confirmada aquí. La Etapa 7 (pago móvil y participación del recolector) sigue sin definirse; no se estima ni se detalla.
+
 ---
 
 ## 0. Punto de partida
