@@ -7,9 +7,9 @@ import { api } from "./client";
 // Contrato v3 §8.3 y §9: ¿A dónde vas? La app nunca llama a Nominatim: lo hace el backend (§9.1).
 
 /** GET /lugares/buscar?q=: paradas por nombre y direcciones de Mérida. */
-export async function buscarLugares(q: string): Promise<LugarBuscado[]> {
+export async function buscarLugares(q: string, confirmada = false): Promise<LugarBuscado[]> {
   if (USE_MOCKS) return buscarLugaresMock(q);
-  return (await api.get<LugarBuscado[]>("/lugares/buscar", { params: { q } })).data;
+  return (await api.get<LugarBuscado[]>("/lugares/buscar", { params: { q, ...(confirmada && { confirmada }) } })).data;
 }
 
 /** GET /destino?lat=&lng=&origenLat=&origenLng= (el origen es opcional: «desde mi ubicación»). */

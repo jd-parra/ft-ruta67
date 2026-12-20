@@ -13,11 +13,13 @@ api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
 
 test("¿A dónde vas? pide /lugares/buscar y /destino al backend, nunca a Nominatim", async () => {
   await buscarLugares("hospital universitario");
+  await buscarLugares("hospital universitario", true);
   await resolverDestino({ lat: 8.58, lng: -71.15 });
   await resolverDestino({ lat: 8.58, lng: -71.15 }, { lat: 8.597, lng: -71.145 });
 
   assert.deepEqual(pedidas, [
     { metodo: "get", url: "/lugares/buscar", params: { q: "hospital universitario" } },
+    { metodo: "get", url: "/lugares/buscar", params: { q: "hospital universitario", confirmada: true } },
     { metodo: "get", url: "/destino", params: { lat: 8.58, lng: -71.15 } },
     { metodo: "get", url: "/destino", params: { lat: 8.58, lng: -71.15, origenLat: 8.597, origenLng: -71.145 } },
   ]);

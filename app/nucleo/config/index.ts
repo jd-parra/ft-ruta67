@@ -17,3 +17,4 @@ export const SOCKET_URL = BASE;
 export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
 // Mientras el servidor desplegado siga en v2, mantiene la entrada anterior si no se configura Google.
 export const AUTH_GOOGLE = USE_MOCKS ? !PAGOS_V2 : Boolean(GOOGLE_WEB_CLIENT_ID);
+export const API_V3 = !PAGOS_V2 && (AUTH_GOOGLE || process.env.EXPO_PUBLIC_API_V3 === "true");

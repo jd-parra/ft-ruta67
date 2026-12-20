@@ -19,7 +19,7 @@ api.interceptors.request.use((config) => {
   if (!PAGOS_V2 && RUTAS_PAGOS_V2.test(config.url ?? "")) {
     throw new Error("Los pagos v2 están desactivados.");
   }
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !config.headers.has("Authorization")) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 

@@ -50,6 +50,7 @@ export function DestinoScreen() {
   const { guardados, guardando, alternar } = useTramosGuardados();
 
   const [texto, setTexto] = useState("");
+  const [consultaConfirmada, setConsultaConfirmada] = useState<{ texto: string } | null>(null);
   const [lugares, setLugares] = useState<LugarBuscado[] | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
@@ -91,19 +92,21 @@ export function DestinoScreen() {
       return;
     }
     let vigente = true;
+    const confirmada = consultaConfirmada?.texto === q;
+    setLugares(null);
     setBuscando(true);
     setErrorBusqueda(null);
     const espera = setTimeout(() => {
-      buscarLugares(q)
+      buscarLugares(q, confirmada)
         .then((lista) => vigente && setLugares(lista))
         .catch((e) => vigente && setErrorBusqueda(mensajeDeError(e, "No se pudo buscar esa dirección")))
         .finally(() => vigente && setBuscando(false));
-    }, ESPERA_BUSQUEDA_MS);
+    }, confirmada ? 0 : ESPERA_BUSQUEDA_MS);
     return () => {
       vigente = false;
       clearTimeout(espera);
     };
-  }, [texto, destino]);
+  }, [texto, destino, consultaConfirmada]);
 
   // «Desde mi ubicación»: el origen hace que solo salgan los tramos que pasan por donde estás antes que por el destino.
   useEffect(() => {
@@ -191,13 +194,21 @@ export function DestinoScreen() {
             etiqueta="Dirección o lugar"
             icono="search"
             value={texto}
-            onChangeText={setTexto}
+            onChangeText={(valor) => {
+              setConsultaConfirmada(null);
+              setTexto(valor);
+            }}
+            onSubmitEditing={() => setConsultaConfirmada({ texto: texto.trim() })}
             placeholder="Hospital, plaza, parada…"
             returnKeyType="search"
             autoCorrect={false}
           />
         )}
         <View style={styles.fila}>
+          {!destino && !eligiendoPin && texto.trim().length >= MIN_LETRAS && (
+            <Chip activo={false} icono="search" texto="Buscar dirección"
+              onPress={() => setConsultaConfirmada({ texto: texto.trim() })} />
+          )}
           <Chip
             activo={desdeMiUbicacion}
             icono="navigate-outline"

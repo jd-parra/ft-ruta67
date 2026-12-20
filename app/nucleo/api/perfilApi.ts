@@ -3,6 +3,10 @@ import { actualizarPerfilMock } from "@nucleo/mocks/v3/pasajero";
 import type { DatosPerfil, Onboarding, PasoOnboarding, Usuario } from "@nucleo/types/authV3";
 import { api } from "./client";
 
+export async function obtenerPerfil(token: string): Promise<Usuario> {
+  return (await api.get<Usuario>("/me", { headers: { Authorization: `Bearer ${token}` } })).data;
+}
+
 export { guardarTramos } from "./tramosApi";
 
 export async function obtenerOnboarding(): Promise<Onboarding> {

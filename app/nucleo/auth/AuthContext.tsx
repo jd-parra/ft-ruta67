@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { login as loginApi, loginGoogle, registrar as registrarApi, type Credenciales, type DatosRegistro } from "@nucleo/api/authApi";
 import { setAuthToken, setOnUnauthorized } from "@nucleo/api/client";
-import { actualizarPerfil as actualizarPerfilApi, guardarTramos as guardarTramosApi, obtenerOnboarding, omitirPaso } from "@nucleo/api/perfilApi";
-import { USE_MOCKS } from "@nucleo/config";
+import { actualizarPerfil as actualizarPerfilApi, guardarTramos as guardarTramosApi, obtenerOnboarding, obtenerPerfil, omitirPaso } from "@nucleo/api/perfilApi";
+import { API_V3, USE_MOCKS } from "@nucleo/config";
 import type { CuentaMock } from "@nucleo/mocks/v3/auth";
 import { configurarPasajeroMock } from "@nucleo/mocks/v3/pasajero";
 import { desconectarSocket } from "@nucleo/realtime/socket";
@@ -85,8 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSesion(s);
   }, []);
 
-  const login = useCallback(async (c: Credenciales) => iniciar(await loginApi(c)), [iniciar]);
-  const registrar = useCallback(async (d: DatosRegistro) => iniciar(await registrarApi(d)), [iniciar]);
+  const iniciarPorTelefono = useCallback(async (s: Sesion, nuevo: boolean) => {
+    if (!API_V3) return iniciar(s);
+    const usuario = await obtenerPerfil(s.token);
+    await iniciar({ version: 3, token: s.token, usuario, nuevo });
+  }, [iniciar]);
+
+  const login = useCallback(async (c: Credenciales) => iniciarPorTelefono(await loginApi(c), false), [iniciarPorTelefono]);
+  const registrar = useCallback(async (d: DatosRegistro) => iniciarPorTelefono(await registrarApi(d), true), [iniciarPorTelefono]);
 
   const entrarConGoogle = useCallback(async (cuentaMock?: CuentaMock) => {
     const idToken = USE_MOCKS ? "" : await obtenerIdTokenGoogle();
