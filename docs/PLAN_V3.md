@@ -30,6 +30,16 @@ Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son s
 
 **El contrato ya respondió todas las preguntas** que dejaba el primer borrador de este plan (ver §6). El plan ya las incorpora.
 
+### Probar la app en un celular Android
+
+Con **Ruta67 Development Build** instalada en el celular, abre una terminal en `app/`. Si ya tienes `pnpm start` corriendo, detenlo con `Ctrl+C` y arranca Expo con el túnel:
+
+```bash
+pnpm start --dev-client --tunnel
+```
+
+Deja la terminal abierta. En el celular, abre **Ruta67 → Scan QR Code** y escanea el nuevo QR que aparece en la terminal. Este comando funcionó en el celular cuando Expo por la red local daba un error de conexión.
+
 ---
 
 ## 1. Pagos del v2: se desactivan y se ocultan (no se borran)
