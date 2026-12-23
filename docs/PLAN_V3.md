@@ -5,6 +5,52 @@ Apoyo: `docs/ANALISIS_V3.md`, sobre todo §6. Este documento no cambia código.
 
 Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son secciones y líneas de `docs/CONTRATO_V3.md`.
 
+## Probar la app en un celular Android
+
+### Desde un clon del frontend, con mocks
+
+1. Abre Git Bash en la raíz del repositorio y sitúate en la rama v3 que indique el equipo. Con Node.js y pnpm 10.12.1 instalados, instala las dependencias fijadas por el proyecto.
+
+   ```bash
+   cd app
+   pnpm install --frozen-lockfile
+   ```
+
+2. Crea el archivo `app/.env.local` con estos valores. Los mocks permiten probar la app con cuentas simuladas desde el propio frontend.
+
+   ```dotenv
+   EXPO_PUBLIC_USE_MOCKS=true
+   EXPO_PUBLIC_PAGOS_V2=false
+   ```
+
+3. Instala en el teléfono el APK de **Ruta67 Development Build** que comparte el equipo. Si necesitas generarlo, ejecuta este comando desde `app/` con EAS CLI y acceso al proyecto de Expo del equipo.
+
+   ```bash
+   eas build --profile development --platform android
+   ```
+
+4. Desde `app/`, arranca Metro con el túnel. Si ya está corriendo para esta app, detenlo con `Ctrl+C` antes. Si Expo muestra `ngrok tunnel took too long to connect`, vuelve a ejecutar el comando.
+
+   ```bash
+   pnpm start --dev-client --tunnel --port 8098
+   ```
+
+5. Deja la terminal abierta. En el teléfono, abre **Ruta67 → Scan QR Code**, escanea el QR nuevo y elige una cuenta simulada en la pantalla de acceso.
+
+### Con la API v3 real y Google
+
+1. Pide al equipo la URL privada de la API v3 de prueba que el teléfono pueda alcanzar y el ID de cliente web de Google configurado en esa API. El APK debe incluir Google Sign-In y estar firmado con el certificado cuya huella SHA‑1 se registró para `com.ruta67.pasaje`. El detalle está en [la sección del dev build](#2-un-solo-dev-build-nuevo).
+2. Actualiza `app/.env.local` con los valores que te dio el equipo. Usa la URL base de la API, sin el sufijo `/api/v1`.
+
+   ```dotenv
+   EXPO_PUBLIC_USE_MOCKS=false
+   EXPO_PUBLIC_PAGOS_V2=false
+   EXPO_PUBLIC_API_URL=https://api-v3.ejemplo.com
+   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=ID_WEB.apps.googleusercontent.com
+   ```
+
+3. Reinicia Metro con el comando del paso 4, escanea el QR nuevo y toca **Entrar con Google**. El túnel de Expo conecta el teléfono con Metro. Si la API escucha en `127.0.0.1` de la PC, el teléfono también necesita `adb reverse` por USB para el puerto de la API.
+
 ## Estado al 2026-12-18
 
 - **Frontend implementado:** etapas 1-6 integradas y funcionando con mocks. La Etapa 3 entró a la rama `feat/ruta67_v3` mediante `541e840`; `pnpm typecheck` está verde y `pnpm test` pasa 67/67 pruebas.
@@ -29,16 +75,6 @@ Las rutas de archivos son relativas a `app/`. «Contrato §N» y «`C:N`» son s
 **Estado del turno:** el flujo v3 de `POST /turno`, `DELETE /turno` y ubicación está implementado en la Etapa 4 con mocks. Falta validarlo en un teléfono real con el dev build y el backend v3.
 
 **El contrato ya respondió todas las preguntas** que dejaba el primer borrador de este plan (ver §6). El plan ya las incorpora.
-
-### Probar la app en un celular Android
-
-Con **Ruta67 Development Build** instalada en el celular, abre una terminal en `app/`. Si ya tienes `pnpm start` corriendo, detenlo con `Ctrl+C` y arranca Expo con el túnel:
-
-```bash
-pnpm start --dev-client --tunnel
-```
-
-Deja la terminal abierta. En el celular, abre **Ruta67 → Scan QR Code** y escanea el nuevo QR que aparece en la terminal. Este comando funcionó en el celular cuando Expo por la red local daba un error de conexión.
 
 ---
 

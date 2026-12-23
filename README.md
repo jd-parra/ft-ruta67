@@ -2,6 +2,8 @@
 
 Pago de pasaje por NFC/QR en Mérida, Venezuela. Fuente de verdad: `CONTRATO.md` (v2).
 
+[Probar la app v3 en Android con el túnel de Expo](docs/PLAN_V3.md#probar-la-app-en-un-celular-android)
+
 ```
 /app            app Expo (dev build), un solo binario con modo pasajero y modo recolector
   /nucleo       NFC/HCE, boletos, almacén local, sync, api, auth, navegación  (Andy)
