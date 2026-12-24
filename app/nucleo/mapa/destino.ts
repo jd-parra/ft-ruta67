@@ -79,6 +79,6 @@ export function aplicarEventoDestino(
 
 /** "350 m a pie" · "1,2 km a pie". */
 export function textoDistancia(metros: number): string {
-  if (metros < 1000) return `${Math.max(10, Math.round(metros / 10) * 10)} m a pie`;
+  if (metros < 1000) return `${Math.round(metros)} m a pie`;
   return `${(metros / 1000).toLocaleString("es-VE", { maximumFractionDigits: 1 })} km a pie`;
 }

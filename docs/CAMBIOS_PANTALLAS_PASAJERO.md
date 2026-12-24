@@ -1,5 +1,13 @@
 # Pantallas del modo pasajero (Jose)
 
+## Flujo V3 del pasajero · ítem 12
+
+- **Inicio** muestra el tramo de uso habitual y sus autobuses. En **Mis tramos**, **Buscar más tramos** abre el catálogo sin repetir los guardados. **Usar en Inicio** cambia el tramo abierto, **Guardar tramo** actualiza los favoritos y **Ver en el mapa** abre el sentido elegido en la pestaña **Mapa**.
+- **Mapa** permite recorrer la red y explorar líneas, tramos, paradas y autobuses. **Elegir destino en el mapa** abre el selector de **¿A dónde vas?**. El selector recupera el pin o el destino anterior si existe, permite ajustarlo y consulta las rutas al confirmar. Al volver a **Mapa** se conserva el tramo explorado.
+- **¿A dónde vas?** reúne la planificación por dirección o pin. **Desde mi ubicación** añade el origen a la consulta. **Mi ubicación** centra el mapa y muestra el punto azul con permiso. La salida y la llegada pertenecen al tramo, mientras que la bajada y el destino corresponden al pasajero.
+
+## Historial de pantallas V2
+
 Rama: `feat/pantallas-pasajero` · Tarea 1 del frontend (contrato §14)
 
 Este documento resume qué cambió en la app, cómo estaba antes y qué hace falta para probarla en otro equipo o teléfono.

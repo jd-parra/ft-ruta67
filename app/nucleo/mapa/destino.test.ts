@@ -114,7 +114,8 @@ test("en vivo: si la unidad cambia de sentido o deja el servicio, sale; un event
 });
 
 test("textos de distancia a pie", () => {
-  assert.equal(textoDistancia(347), "350 m a pie");
-  assert.equal(textoDistancia(3), "10 m a pie");
+  assert.equal(textoDistancia(347), "347 m a pie");
+  assert.equal(textoDistancia(3), "3 m a pie");
+  assert.equal(textoDistancia(0), "0 m a pie");
   assert.match(textoDistancia(1240), /^1[,.]2 km a pie$/);
 });

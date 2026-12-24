@@ -3,6 +3,12 @@ export interface UnidadMapa {
   unidadCodigo: number;
   placa: string;
   lineaNombre: string;
+  lineaCodigo?: number;
+  tramoCodigo?: number | null;
+  tramoNombre?: string;
+  sentido?: Sentido | null;
+  hacia?: string | null;
+  estadoTexto?: string;
   lat: number;
   lng: number;
   actualizadoEn: string;

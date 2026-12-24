@@ -22,17 +22,17 @@ const PASO_SIMULADOR_MS = 3_000;
  * cuando pasa el destino. Con mocks, los eventos los genera el simulador.
  */
 export function useDestinoEnVivo(inicial: ResultadoDestino | null, destino: Punto | null, lineas: Linea[] | null, { token, activo }: Opciones) {
-  const [vivo, setVivo] = useState(inicial);
-  useEffect(() => setVivo(inicial), [inicial]);
+  const [foto, setFoto] = useState({ inicial, vivo: inicial });
 
-  const contexto = useRef({ destino, lineas });
-  contexto.current = { destino, lineas };
+  const contexto = useRef({ destino, lineas, inicial });
+  contexto.current = { destino, lineas, inicial };
 
   const recibir = useCallback((evento: EventoTramo) => {
-    setVivo((prev) => {
-      const { destino: d, lineas: ls } = contexto.current;
-      if (!prev || !d) return prev;
-      return aplicarEventoDestino(prev, evento, d, (l, t, s) => (ls ? trazoDe(ls, l, t, s) : null));
+    setFoto((prev) => {
+      const { destino: d, lineas: ls, inicial: actual } = contexto.current;
+      const vivo = prev.inicial === actual ? prev.vivo : actual;
+      if (!vivo || !d) return prev;
+      return { inicial: actual, vivo: aplicarEventoDestino(vivo, evento, d, (l, t, s) => (ls ? trazoDe(ls, l, t, s) : null)) };
     });
   }, []);
 
@@ -64,5 +64,5 @@ export function useDestinoEnVivo(inicial: ResultadoDestino | null, destino: Punt
     };
   }, [activo, claves, token, recibir]);
 
-  return vivo;
+  return foto.inicial === inicial ? foto.vivo : inicial;
 }

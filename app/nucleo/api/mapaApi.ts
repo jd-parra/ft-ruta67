@@ -9,10 +9,10 @@ export async function obtenerUnidadesMapa(): Promise<UnidadMapa[]> {
   if (USE_MOCKS && PAGOS_V2) return unidadesMapaMock();
   if (API_V3) {
     const [lineas, unidades] = await Promise.all([obtenerLineas(), obtenerUnidadesEnVivo()]);
-    return unidades.flatMap(({ unidadCodigo, placa, lineaCodigo, estado, ubicacion }) => {
+    return unidades.flatMap(({ unidadCodigo, placa, lineaCodigo, tramoCodigo, sentido, hacia, estado, ubicacion }) => {
       const linea = lineas.find((l) => l.codigo === lineaCodigo);
       return estado === "en_ruta" && ubicacion && linea
-        ? [{ unidadCodigo, placa, lineaNombre: linea.nombre, ...ubicacion }]
+        ? [{ unidadCodigo, placa, lineaCodigo, lineaNombre: linea.nombre, tramoCodigo, sentido, hacia, ...ubicacion }]
         : [];
     });
   }

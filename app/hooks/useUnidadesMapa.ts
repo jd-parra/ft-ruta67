@@ -41,10 +41,10 @@ export function useUnidadesMapa() {
       const lineas = lineasMock();
       const simulador = crearSimuladorTramos((evento) => {
         if (evento.nombre !== "unidad:ubicacion") return;
-        const { unidadCodigo, placa, lineaCodigo, lat, lng, actualizadoEn } = evento.datos;
+        const { unidadCodigo, placa, lineaCodigo, tramoCodigo, sentido, hacia, lat, lng, actualizadoEn } = evento.datos;
         const linea = lineas.find((l) => l.codigo === lineaCodigo);
         if (!linea) return;
-        const unidad = { unidadCodigo, placa, lineaNombre: linea.nombre, lat, lng, actualizadoEn };
+        const unidad = { unidadCodigo, placa, lineaCodigo, lineaNombre: linea.nombre, tramoCodigo, sentido, hacia, lat, lng, actualizadoEn };
         setUnidades((prev) => [
           ...(prev ?? []).filter((u) => u.unidadCodigo !== unidadCodigo),
           unidad,
@@ -69,13 +69,13 @@ export function useUnidadesMapa() {
           return estado === "en_ruta" && unidad ? [...otras, unidad] : otras;
         });
       };
-      const alMoverse = ({ unidadCodigo, lineaCodigo, estado, placa, lat, lng, actualizadoEn }: UbicacionEnVivo) => {
+      const alMoverse = ({ unidadCodigo, lineaCodigo, tramoCodigo, sentido, hacia, estado, placa, lat, lng, actualizadoEn }: UbicacionEnVivo) => {
         const lineaNombre = nombres.get(lineaCodigo);
-        if (lineaNombre) actualizar(unidadCodigo, estado, { unidadCodigo, placa, lineaNombre, lat, lng, actualizadoEn });
+        if (lineaNombre) actualizar(unidadCodigo, estado, { unidadCodigo, placa, lineaCodigo, lineaNombre, tramoCodigo, sentido, hacia, lat, lng, actualizadoEn });
       };
-      const alCambiar = ({ unidadCodigo, lineaCodigo, estado, placa, ubicacion }: UnidadEnVivo) => {
+      const alCambiar = ({ unidadCodigo, lineaCodigo, tramoCodigo, sentido, hacia, estado, placa, ubicacion }: UnidadEnVivo) => {
         const lineaNombre = nombres.get(lineaCodigo);
-        actualizar(unidadCodigo, estado, lineaNombre && ubicacion ? { unidadCodigo, placa, lineaNombre, ...ubicacion } : null);
+        actualizar(unidadCodigo, estado, lineaNombre && ubicacion ? { unidadCodigo, placa, lineaCodigo, lineaNombre, tramoCodigo, sentido, hacia, ...ubicacion } : null);
       };
       socket.on("unidad:ubicacion", alMoverse);
       socket.on("unidad:estado", alCambiar);

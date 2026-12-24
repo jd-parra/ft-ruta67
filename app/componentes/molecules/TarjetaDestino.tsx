@@ -15,7 +15,9 @@ interface Props {
   ahora: number;
   guardado: boolean;
   guardando: boolean;
-  onVerEnInicio: () => void;
+  soloDestino?: boolean;
+  onVerEnInicio?: () => void;
+  onVerMapa?: () => void;
   onGuardar: () => void;
 }
 
@@ -23,7 +25,7 @@ interface Props {
  * Un resultado de «¿A dónde vas?» (contrato §9.2): línea, tramo, «hacia …», dónde bajarse, distancia a pie,
  * el precio de tu categoría y los autobuses que todavía no pasaron. Se abre en Inicio o se guarda con ⭐.
  */
-export function TarjetaDestino({ opcion, categoria, ahora, guardado, guardando, onVerEnInicio, onGuardar }: Props) {
+export function TarjetaDestino({ opcion, categoria, ahora, guardado, guardando, soloDestino, onVerEnInicio, onVerMapa, onGuardar }: Props) {
   const { linea, tramo, hacia, bajarseEn, distanciaDestinoM, unidades } = opcion;
   const precio = tramo.precios[categoria];
   return (
@@ -35,16 +37,18 @@ export function TarjetaDestino({ opcion, categoria, ahora, guardado, guardando, 
           <AppText style={styles.precio}>{precio === 0 ? "Gratis" : formatearBs(precio)}</AppText>
         </View>
         <AppText style={styles.tramo}>{tramo.nombre}</AppText>
-        <AppText style={styles.hacia}>hacia {hacia}</AppText>
+        <AppText style={styles.hacia}>{opcion.sentido === "ida" ? "Ida" : "Vuelta"} · Hacia {hacia}</AppText>
 
         <View style={styles.fila}>
           <Ionicons name="flag-outline" size={16} color={colors.primarioOscuro} />
           <AppText style={styles.flex}>
-            {bajarseEn ? `Bájate en ${bajarseEn.nombre}` : "Bájate donde el recorrido pasa más cerca"} · {textoDistancia(distanciaDestinoM)}
+            {bajarseEn ? `Parada cerca del destino: ${bajarseEn.nombre}` : "Distancia del recorrido al destino"} · {textoDistancia(distanciaDestinoM)}
           </AppText>
         </View>
 
-        {unidades.length === 0 ? (
+        {soloDestino ? (
+          <AppText variant="etiqueta">Conexión desde tu ubicación sin confirmar.</AppText>
+        ) : unidades.length === 0 ? (
           <AppText variant="etiqueta">Ningún autobús en camino ahora.</AppText>
         ) : (
           <View style={styles.unidades}>
@@ -61,10 +65,14 @@ export function TarjetaDestino({ opcion, categoria, ahora, guardado, guardando, 
         )}
 
         <View style={styles.acciones}>
-          <Pressable onPress={onVerEnInicio} accessibilityRole="button" style={({ pressed }) => [styles.accion, pressed && { opacity: 0.8 }]}>
+          {onVerMapa && <Pressable onPress={onVerMapa} accessibilityRole="button" style={({ pressed }) => [styles.accion, pressed && { opacity: 0.8 }]}>
             <Ionicons name="map-outline" size={16} color={colors.primarioOscuro} />
+            <AppText style={styles.accionTexto}>Ver en mapa</AppText>
+          </Pressable>}
+          {onVerEnInicio && <Pressable onPress={onVerEnInicio} accessibilityRole="button" style={({ pressed }) => [styles.accion, pressed && { opacity: 0.8 }]}>
+            <Ionicons name="home-outline" size={16} color={colors.primarioOscuro} />
             <AppText style={styles.accionTexto}>Ver en Inicio</AppText>
-          </Pressable>
+          </Pressable>}
           <Pressable
             onPress={onGuardar}
             disabled={guardando}
@@ -96,7 +104,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3,
   },
   unidadTexto: { fontSize: 12, fontWeight: "600" },
-  acciones: { flexDirection: "row", gap: 8, marginTop: 4 },
+  acciones: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   accion: {
     flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primarioClaro,
     borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,

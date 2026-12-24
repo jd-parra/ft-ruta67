@@ -13,8 +13,14 @@ export async function buscarLugares(q: string, confirmada = false): Promise<Luga
 }
 
 /** GET /destino?lat=&lng=&origenLat=&origenLng= (el origen es opcional: «desde mi ubicación»). */
-export async function resolverDestino(destino: Punto, origen: Punto | null = null): Promise<ResultadoDestino> {
+export async function resolverDestino(destino: Punto, origen: Punto | null = null, signal?: AbortSignal): Promise<ResultadoDestino> {
   if (USE_MOCKS) return destinoMock(destino, origen);
   const params = { lat: destino.lat, lng: destino.lng, ...(origen && { origenLat: origen.lat, origenLng: origen.lng }) };
-  return (await api.get<ResultadoDestino>("/destino", { params })).data;
+  return (await api.get<ResultadoDestino>("/destino", { params, signal })).data;
+}
+
+export async function buscarRutasAlDestino(destino: Punto, origen: Punto | null, signal?: AbortSignal) {
+  const resultado = await resolverDestino(destino, origen, signal);
+  if (signal?.aborted || !origen || resultado.exactos.length || resultado.cercanos.length) return { resultado, soloDestino: false };
+  return { resultado: await resolverDestino(destino, null, signal), soloDestino: true };
 }

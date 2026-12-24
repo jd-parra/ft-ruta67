@@ -18,6 +18,7 @@ import { OnboardingScreen } from "@pantallas/auth/OnboardingScreen";
 import { LoginScreen } from "@pantallas/auth/LoginScreen";
 import { RegistroScreen } from "@pantallas/auth/RegistroScreen";
 import { MapaScreen } from "@pantallas/comunes/MapaScreen";
+import { MapaPasajeroScreen } from "@pantallas/pasajero/MapaPasajeroScreen";
 import { DestinoScreen } from "@pantallas/pasajero/DestinoScreen";
 import { InicioScreen } from "@pantallas/pasajero/InicioScreen";
 import { PerfilScreen } from "@pantallas/pasajero/PerfilScreen";
@@ -81,7 +82,7 @@ function PasajeroTabsNavigator() {
           <PasajeroTabs.Screen name="Precios" getComponent={() => (require("@pantallas/pasajero/PreciosScreen")).PreciosScreen} />
         </>
       )}
-      <PasajeroTabs.Screen name="Mapa" component={MapaScreen} />
+      <PasajeroTabs.Screen name="Mapa" component={PAGOS_V2 ? MapaScreen : MapaPasajeroScreen} />
       {!PAGOS_V2 && <PasajeroTabs.Screen name="Perfil" component={PerfilScreen} />}
     </PasajeroTabs.Navigator>
   );

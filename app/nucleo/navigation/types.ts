@@ -1,17 +1,18 @@
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { CompositeNavigationProp, NavigatorScreenParams } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { Sentido } from "../types/mapa";
 
 export type AuthStackParams = { Login: undefined; Registro: undefined; Google: undefined; Onboarding: undefined };
 // «¿A dónde vas?» abre un tramo en Inicio: `vez` cambia en cada toque, para abrirlo aunque sea el mismo.
-export type AbrirTramo = { lineaCodigo: number; tramoCodigo: number; vez: number };
+export type AbrirTramo = { lineaCodigo: number; tramoCodigo: number; sentido?: Sentido; vez: number };
 export type PasajeroTabsParams = {
   Inicio: { abrir?: AbrirTramo } | undefined;
-  Destino: undefined;
+  Destino: { elegirEnMapa: { vez: number } } | undefined;
   Precios: undefined;
   Pagar: undefined;
   Historial: undefined;
-  Mapa: undefined;
+  Mapa: { abrir?: AbrirTramo } | undefined;
   Perfil: undefined;
 };
 // Recargar se abre encima de las pestañas.

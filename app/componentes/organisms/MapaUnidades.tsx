@@ -3,6 +3,7 @@ import { NativeModules, Pressable, StyleSheet, TurboModuleRegistry, View } from 
 import type { WebView as WebViewType, WebViewMessageEvent } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { formatearBs, formatearFechaHora } from "@componentes/formato";
+import type { ExtremoRuta } from "@nucleo/mapa/dibujoInicio";
 import { colors, radius, sombra } from "@nucleo/theme";
 import type { Parada, Punto, TrazoRuta, UnidadMapa } from "@nucleo/types/mapa";
 import { LEAFLET_CSS, LEAFLET_JS } from "./mapa/leaflet.generado";
@@ -22,12 +23,19 @@ interface Props {
   trazos?: TrazoRuta[];
   /** Paradas fijas y provisionales (v3). Las provisionales y las suspendidas se ven distinto. */
   paradas?: Parada[];
+  paradaDescenso?: Parada | null;
   /** Cuando cambia, el mapa se acerca a las unidades visibles (p. ej. al elegir una línea). */
   enfoque?: string;
   /** Código de la unidad del recolector: se dibuja resaltada. */
   miUnidad?: number | null;
   /** Ubicación del teléfono (punto azul). */
   miUbicacion?: Punto | null;
+  /** En Inicio, la cámara sigue los límites del tramo al seleccionarlo. */
+  extremos?: ExtremoRuta[];
+  encuadrarSeleccion?: boolean;
+  centrarUbicacion?: number;
+  etiquetaPunto?: string;
+  centrarPinInicial?: boolean;
   /** Pin elegido por el usuario (onboarding, «¿Qué pasa por aquí?», parada provisional). */
   punto?: Punto | null;
   /**
@@ -53,9 +61,15 @@ export function MapaUnidades({
   unidades,
   trazos = [],
   paradas = [],
+  paradaDescenso,
   enfoque,
   miUnidad = null,
   miUbicacion = null,
+  extremos,
+  encuadrarSeleccion = false,
+  centrarUbicacion,
+  etiquetaPunto,
+  centrarPinInicial = false,
   punto = null,
   onElegirPunto,
   colorUnidades,
@@ -71,27 +85,28 @@ export function MapaUnidades({
   const alTocarUnidad = useRef(onTocarUnidad);
   alTocarUnidad.current = onTocarUnidad;
   const eligiendo = onElegirPunto != null;
+  const enfocarTramo = extremos !== undefined;
 
   const js = (codigo: string) => web.current?.injectJavaScript(`${codigo}; true;`);
 
   useEffect(() => {
     if (!listo) return;
-    const ajustar = enfoque !== enfoqueAplicado.current;
+    const ajustar = !enfocarTramo && enfoque !== enfoqueAplicado.current;
     enfoqueAplicado.current = enfoque;
-    js(`window.actualizar(${JSON.stringify(unidades)}, ${ajustar}, ${JSON.stringify(miUnidad)}, ${JSON.stringify(colorUnidades ?? null)})`);
-  }, [listo, unidades, enfoque, miUnidad, colorUnidades]);
+    js(`window.actualizar(${JSON.stringify(unidades)}, ${ajustar}, ${JSON.stringify(miUnidad)}, ${JSON.stringify(colorUnidades ?? null)}, ${encuadrarSeleccion})`);
+  }, [listo, unidades, enfoque, miUnidad, colorUnidades, enfocarTramo, encuadrarSeleccion]);
 
   // Después de `actualizar`: el marcador de la unidad ya existe cuando se centra.
   useEffect(() => {
     if (!listo) return;
-    js(`window.resaltar(${JSON.stringify(resaltada?.codigo ?? null)}, true)`);
-  }, [listo, resaltada?.codigo, resaltada?.vez]);
+    js(`window.resaltar(${JSON.stringify(resaltada?.codigo ?? null)}, ${!encuadrarSeleccion})`);
+  }, [listo, resaltada?.codigo, resaltada?.vez, encuadrarSeleccion]);
 
   // Los recorridos van antes que las unidades: el encuadre de las unidades (si hay) manda.
   const enfoqueTrazos = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!listo) return;
-    const ajustar = enfoque !== enfoqueTrazos.current && unidades.length === 0;
+    const ajustar = !enfocarTramo && enfoque !== enfoqueTrazos.current && unidades.length === 0;
     enfoqueTrazos.current = enfoque;
     const lista = trazos.map((t) => ({
       trazo: t.trazo,
@@ -102,41 +117,83 @@ export function MapaUnidades({
       precio: formatearBs(t.tarifa),
     }));
     js(`window.trazos(${JSON.stringify(lista)}, ${ajustar})`);
-  }, [listo, trazos, enfoque, unidades.length]);
+  }, [listo, trazos, enfoque, unidades.length, enfocarTramo]);
 
   useEffect(() => {
     if (!listo) return;
     // Los textos se arman aquí: la hora va en el formato del resto de la app.
-    const lista = paradas.map((p) => {
+    const lista = [...paradas, ...(paradaDescenso ? [paradaDescenso] : [])].map((p) => {
       const aviso = p.tipo === "provisional" ? p.provisional : p.suspendida;
+      const descenso = p === paradaDescenso;
       return {
         id: p.id,
         lat: p.lat,
         lng: p.lng,
-        estilo: p.tipo === "provisional" ? "provisional" : p.suspendida ? "suspendida" : "fija",
+        estilo: descenso ? "descenso" : p.tipo === "provisional" ? "provisional" : p.suspendida ? "suspendida" : "fija",
         nombre: p.nombre,
-        etiqueta: p.tipo === "provisional" ? "Parada provisional" : p.suspendida ? "Hoy no se para aquí" : "Parada",
+        etiqueta: descenso ? "Parada de bajada" : p.tipo === "provisional" ? "Parada provisional" : p.suspendida ? "Hoy no se para aquí" : "Parada",
         motivo: aviso?.motivo ?? null,
         hasta: aviso?.hasta ? `Hasta: ${formatearFechaHora(aviso.hasta)}` : null,
       };
     });
-    js(`window.paradas(${JSON.stringify(lista)})`);
-  }, [listo, paradas]);
+    const destino = punto && etiquetaPunto ? { ...punto, nombre: etiquetaPunto } : null;
+    js(`window.paradas(${JSON.stringify(lista)}, ${JSON.stringify(extremos ?? [])}, ${JSON.stringify(destino)})`);
+  }, [listo, paradas, extremos, paradaDescenso, punto, etiquetaPunto]);
 
   useEffect(() => {
-    if (!listo || !miUbicacion) return;
-    js(`window.miUbicacion(${miUbicacion.lat}, ${miUbicacion.lng})`);
-  }, [listo, miUbicacion]);
+    if (!listo) return;
+    if (miUbicacion) js(`window.miUbicacion(${miUbicacion.lat}, ${miUbicacion.lng}, ${enfocarTramo || centrarUbicacion != null})`);
+    else js("window.miUbicacion(null)");
+  }, [listo, miUbicacion, enfocarTramo, centrarUbicacion != null]);
+
+  const enfoqueTramo = useRef<string | undefined>(undefined);
+  const seleccionEncuadrada = useRef<typeof resaltada>(null);
+  useEffect(() => {
+    if (!listo || (!extremos && !encuadrarSeleccion)) return;
+    const destinoMarcado = etiquetaPunto && punto;
+    const tieneTramo = Boolean(destinoMarcado || (extremos && (extremos.length > 0 || trazos.length > 0 || paradas.length > 0)));
+    const ajustar = tieneTramo && enfoqueTramo.current !== enfoque;
+    if (tieneTramo) enfoqueTramo.current = enfoque;
+    else enfoqueTramo.current = undefined;
+
+    const puntos = [
+      ...(destinoMarcado ? [[destinoMarcado.lat, destinoMarcado.lng]] : []),
+      ...trazos.flatMap((t) => t.trazo),
+      ...(extremos ?? []).map((p) => [p.lat, p.lng]),
+      ...paradas.map((p) => [p.lat, p.lng]),
+      ...(paradaDescenso ? [[paradaDescenso.lat, paradaDescenso.lng]] : []),
+    ];
+    const nuevaSeleccion = encuadrarSeleccion && resaltada !== seleccionEncuadrada.current;
+    seleccionEncuadrada.current = resaltada;
+    const unidad = unidades.find((u) => u.unidadCodigo === resaltada?.codigo);
+    if (unidad && (ajustar || nuevaSeleccion)) puntos.push([unidad.lat, unidad.lng]);
+    if (ajustar || (nuevaSeleccion && unidad)) {
+      js(`window.encuadrar(${JSON.stringify(puntos)})`);
+    }
+  }, [listo, extremos, enfoque, trazos, paradas, unidades, resaltada, encuadrarSeleccion, etiquetaPunto, punto, paradaDescenso]);
 
   useEffect(() => {
     if (!listo) return;
     js(`window.modoPunto(${eligiendo})`);
   }, [listo, eligiendo]);
 
+  const pinCentrado = useRef(false);
   useEffect(() => {
     if (!listo) return;
-    js(punto ? `window.punto(${punto.lat}, ${punto.lng})` : "window.punto(null)");
-  }, [listo, punto?.lat, punto?.lng]);
+    js(punto && !etiquetaPunto ? `window.punto(${punto.lat}, ${punto.lng})` : "window.punto(null)");
+    if (!punto) pinCentrado.current = false;
+    else if (centrarPinInicial && !pinCentrado.current) {
+      pinCentrado.current = true;
+      js("window.centrarEnPunto()");
+    }
+  }, [listo, punto?.lat, punto?.lng, centrarPinInicial, etiquetaPunto]);
+
+  const centradoEnMi = useRef(0);
+  useEffect(() => {
+    if (!listo || !miUbicacion || !centrarUbicacion || centradoEnMi.current === centrarUbicacion) return;
+    centradoEnMi.current = centrarUbicacion;
+    js("window.centrarEnMi()");
+  }, [listo, miUbicacion, centrarUbicacion]);
 
   const alMensaje = (e: WebViewMessageEvent) => {
     let m: MensajeMapa;
@@ -159,14 +216,14 @@ export function MapaUnidades({
         onMessage={alMensaje}
         style={styles.web}
       />
-      <View style={styles.botones}>
+      {centrarUbicacion == null && <View style={styles.botones}>
         {punto && (
           <BotonMapa icono="location" etiqueta="Centrar en el punto elegido" onPress={() => js("window.centrarEnPunto()")} />
         )}
-        {miUbicacion && <BotonMapa icono="navigate" etiqueta="Centrar en mi ubicación" onPress={() => js("window.centrarEnMi()")} />}
+        {miUbicacion && !extremos && <BotonMapa icono="navigate" etiqueta="Centrar en mi ubicación" onPress={() => js("window.centrarEnMi()")} />}
         {miUnidad != null && <BotonMapa icono="bus" etiqueta="Centrar en mi unidad" onPress={() => js("window.centrarEnMiUnidad()")} />}
         <BotonMapa icono="locate-outline" etiqueta="Centrar en Mérida" onPress={() => js("window.centrar()")} />
-      </View>
+      </View>}
     </View>
   );
 }
@@ -180,10 +237,10 @@ function BotonMapa({ icono, etiqueta, onPress }: { icono: keyof typeof Ionicons.
 }
 
 // Morado de la marca para los recorridos sin color propio (mismo que el panel).
-const COLOR_TRAZO = "#7C3AED";
+const COLOR_TRAZO = colors.primario;
 
-// Unidad tocada: naranja, para que se distinga del morado de los recorridos.
-const COLOR_RESALTADO = "#EA580C";
+// Unidad tocada: tono oscuro de la marca.
+const COLOR_RESALTADO = colors.primarioOscuro;
 
 // Un color fijo por línea (por nombre, que es lo que trae /mapa/unidades del v2).
 const COLORES_LINEA = ["#6D28D9", "#0E7490", "#C2410C", "#15803D", "#BE185D", "#1D4ED8", "#A16207"];
@@ -203,17 +260,25 @@ const HTML = `<!doctype html>
   .bus svg { width: 16px; height: 16px; fill: #fff; }
   .mia .bus { width: 40px; height: 40px; border-width: 4px; box-shadow: 0 0 0 4px rgba(109,40,217,.35), 0 1px 6px rgba(0,0,0,.4); }
   .mia { transform: translate(-20px, -20px); }
-  .resaltada .bus { width: 40px; height: 40px; border-width: 4px; background: ${COLOR_RESALTADO} !important; box-shadow: 0 0 0 5px rgba(234,88,12,.35), 0 1px 6px rgba(0,0,0,.4); }
+  .resaltada .bus { width: 40px; height: 40px; border-width: 4px; background: ${COLOR_RESALTADO} !important; box-shadow: 0 0 0 5px rgba(109,40,217,.20), 0 1px 6px rgba(0,0,0,.4); }
   .resaltada { transform: translate(-20px, -20px); }
   .resaltada .etiqueta { border: 2px solid ${COLOR_RESALTADO}; }
   .etiqueta { background: #fff; border-radius: 10px; padding: 3px 8px; box-shadow: 0 1px 4px rgba(0,0,0,.2); font: 12px -apple-system, Roboto, sans-serif; color: ${colors.texto}; line-height: 1.25; }
   .etiqueta b { display: block; }
   .yo { width: 18px; height: 18px; border-radius: 50%; background: #2563EB; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(37,99,235,.25); box-sizing: border-box; }
-  .parada { position: relative; box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid ${colors.texto}; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-  .parada.provisional { border-radius: 4px; transform: rotate(45deg); background: ${colors.avisoClaro}; border-color: ${colors.aviso}; border-style: dashed; }
+  .extremo { width: 24px; height: 24px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 4px rgba(109,40,217,.18), 0 1px 4px rgba(0,0,0,.24); }
+  .extremo svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .salida { background: ${colors.primario}; }
+  .llegada { background: ${colors.primarioOscuro}; border-radius: 7px; }
+  .rotulo-extremo { background: #fff; color: ${colors.primarioOscuro}; border: 0; border-radius: 8px; font: 600 11px Roboto, sans-serif; padding: 2px 6px; }
+  .rotulo-extremo::before { display: none; }
+  .parada { position: relative; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid ${colors.primario}; box-shadow: 0 0 0 3px rgba(109,40,217,.15); }
+  .parada.provisional { border-radius: 4px; transform: rotate(45deg); background: ${colors.primarioClaro}; border-style: dashed; }
+  .parada.descenso { width: 22px; height: 22px; display: grid; place-items: center; background: #0F766E; border-color: #fff; color: #fff; box-shadow: 0 0 0 3px rgba(15,118,110,.23); font: bold 14px Roboto, sans-serif; }
+  .pin-destino { width: 28px; height: 28px; background: ${colors.primarioOscuro}; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(109,40,217,.2); box-sizing: border-box; display: grid; place-items: center; color: #fff; }
   .parada.suspendida { background: #E5E7EB; border-color: #9CA3AF; opacity: .8; }
   .parada.suspendida::after { content: ''; position: absolute; left: -3px; right: -3px; top: 5px; height: 3px; background: ${colors.error}; transform: rotate(-45deg); }
-  .pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 0; background: ${colors.error}; transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); box-sizing: border-box; }
+  .pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 0; background: ${colors.primarioOscuro}; transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); box-sizing: border-box; }
   .pin::after { content: ''; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff; left: 9px; top: 9px; }
   .leaflet-popup-content { font: 13px -apple-system, Roboto, sans-serif; margin: 10px 12px; }
   .leaflet-popup-content b { font-size: 15px; }
@@ -242,6 +307,17 @@ const HTML = `<!doctype html>
 
   function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
+  window.encuadrar = function (puntos) {
+    if (!puntos.length) return;
+    var size = mapa.getSize();
+    var lateral = Math.min(66, size.x / 4);
+    mapa.fitBounds(puntos, {
+      paddingTopLeft: [lateral, Math.min(70, size.y / 3)],
+      paddingBottomRight: [lateral, Math.min(48, size.y / 4)],
+      maxZoom: 15
+    });
+  };
+
   // Oscurece un color #RRGGBB (la vuelta va más oscura que la ida).
   function oscurecer(hex, k) {
     var n = parseInt(hex.slice(1), 16);
@@ -266,19 +342,53 @@ const HTML = `<!doctype html>
     if (ajustar && puntos.length) mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 15 });
   };
 
-  // Paradas: fija = círculo, provisional = rombo punteado ámbar, suspendida = gris tachada.
+  // Los puntos que coinciden comparten marcador y conservan sus avisos en el detalle.
   var capaParadas = L.layerGroup().addTo(mapa);
-  window.paradas = function (lista) {
+  window.paradas = function (lista, extremos, destino) {
     capaParadas.clearLayers();
-    lista.forEach(function (p) {
-      var m = L.marker([p.lat, p.lng], {
+    var grupos = new Map();
+    function grupo(p) {
+      var clave = p.lat + ',' + p.lng;
+      if (!grupos.has(clave)) grupos.set(clave, { lat: p.lat, lng: p.lng, paradas: [], extremos: [] });
+      return grupos.get(clave);
+    }
+    lista.forEach(function (p) { grupo(p).paradas.push(p); });
+    extremos.forEach(function (p) { grupo(p).extremos.push(p); });
+    if (destino) grupo(destino).destino = destino;
+    grupos.forEach(function (g) {
+      var extremo = g.extremos[0];
+      var salida = extremo && extremo.tipo === 'salida';
+      var p = g.paradas.find(function (p) { return p.estilo === 'descenso'; }) ||
+        g.paradas.find(function (p) { return p.estilo !== 'fija'; }) || g.paradas[0];
+      var bajada = p && p.estilo === 'descenso';
+      var roles = g.extremos.map(function (e) { return e.tipo === 'salida' ? 'Salida del tramo' : 'Llegada del tramo'; });
+      if (bajada) roles.push('Bajada');
+      if (g.destino) roles.push(g.destino.nombre);
+      var glifo = salida ? '<path d="M3 7h8m-3-3 3 3-3 3"/>' : '<path d="M3 12V2m0 1h8l-2 2 2 2H3"/>';
+      var html = g.destino ? '<div class="pin-destino">◆</div>' : extremo
+        ? '<div class="extremo ' + extremo.tipo + '"><svg viewBox="0 0 14 14">' + glifo + '</svg></div>'
+        : '<div class="parada ' + p.estilo + '">' + (bajada ? '↓' : '') + '</div>';
+      var tam = g.destino ? 28 : extremo ? 24 : bajada ? 22 : 14;
+      var m = L.marker([g.lat, g.lng], {
         pane: 'paradas',
-        icon: L.divIcon({ className: '', iconSize: [16, 16], html: '<div class="parada ' + p.estilo + '"></div>' }),
-        keyboard: false
+        title: roles.length ? roles.join(', ') : p.nombre,
+        icon: L.divIcon({ className: '', iconSize: [tam, tam], html: html }),
       }).addTo(capaParadas);
-      m.bindPopup('<b>' + esc(p.nombre) + '</b><br><span class="' + (p.estilo === 'fija' ? 'suave' : 'alerta') + '">' + esc(p.etiqueta) + '</span>' +
-        (p.motivo ? '<br>' + esc(p.motivo) : '') +
-        (p.hasta ? '<br><span class="suave">' + esc(p.hasta) + '</span>' : ''));
+      if (roles.length) {
+        var abajo = g.destino || bajada;
+        m.bindTooltip(roles.map(esc).join('<br>'), { permanent: true, direction: abajo ? 'bottom' : 'top', offset: [0, abajo ? 16 : -15], className: 'rotulo-extremo' });
+      }
+      var detalles = g.extremos.map(function (e) {
+        return '<b>' + (e.tipo === 'salida' ? 'Salida del tramo' : 'Llegada del tramo') + '</b>' + (e.nombre ? '<br>' + esc(e.nombre) : '');
+      }).concat(g.paradas.map(function (p) {
+        return '<b>' + esc(p.nombre) + '</b><br><span class="' + (p.estilo === 'fija' ? 'suave' : 'alerta') + '">' + esc(p.etiqueta) + '</span>' +
+          (p.motivo ? '<br>' + esc(p.motivo) : '') + (p.hasta ? '<br><span class="suave">' + esc(p.hasta) + '</span>' : '');
+      }));
+      if (g.destino) detalles.push('<b>' + esc(g.destino.nombre) + '</b>');
+      m.bindPopup(Array.from(new Set(detalles)).join('<hr>'));
+      m.on('click', function (e) {
+        if (eligiendo) elegirPunto(e.latlng);
+      });
     });
   };
 
@@ -287,6 +397,7 @@ const HTML = `<!doctype html>
   var miUnidad = null;
   var resaltada = null;
   var colorFijo = null;
+  var compacto = false;
   var yo = null;
 
   function colorDe(nombre) {
@@ -303,15 +414,21 @@ const HTML = `<!doctype html>
   function icono(u) {
     var mia = u.unidadCodigo === miUnidad;
     var marcada = u.unidadCodigo === resaltada;
+    var etiqueta = (!compacto || marcada)
+      ? '<div class="etiqueta"><b>' + (mia ? 'Tu unidad' : esc(u.placa)) + '</b>' + esc(u.hacia ? 'Hacia ' + u.hacia : u.lineaNombre) + '</div>'
+      : '';
     return L.divIcon({
       className: '', iconSize: null,
       html: '<div class="unidad' + (mia ? ' mia' : '') + (marcada ? ' resaltada' : '') + '">' +
-            '<div class="bus" style="background:' + colorDe(u.lineaNombre) + '">' + BUS + '</div>' +
-            '<div class="etiqueta"><b>' + (mia ? 'Tu unidad' : esc(u.placa)) + '</b>' + esc(u.lineaNombre) + '</div></div>'
+            '<div class="bus" style="background:' + colorDe(u.lineaNombre) + '">' + BUS + '</div>' + etiqueta + '</div>'
     });
   }
   function detalle(u) {
     return '<b>' + esc(u.placa) + '</b><br>' + esc(u.lineaNombre) +
+           (u.tramoNombre ? '<br>' + esc(u.tramoNombre) : '') +
+           (u.sentido ? '<br>' + (u.sentido === 'ida' ? 'Ida' : 'Vuelta') : '') +
+           (u.hacia ? '<br>Hacia ' + esc(u.hacia) : '') +
+           (u.estadoTexto ? '<br>' + esc(u.estadoTexto) : '') +
            '<br><span class="suave">Unidad ' + u.unidadCodigo + ' · ' + haceCuanto(u.actualizadoEn) + '</span>';
   }
 
@@ -332,10 +449,11 @@ const HTML = `<!doctype html>
 
   function zIndice(codigo) { return codigo === resaltada ? 1500 : codigo === miUnidad ? 1000 : 0; }
 
-  window.actualizar = function (unidades, ajustar, codigoMiUnidad, color) {
-    var cambioMia = codigoMiUnidad !== miUnidad || color !== colorFijo;
+  window.actualizar = function (unidades, ajustar, codigoMiUnidad, color, etiquetasCompactas) {
+    var cambioMia = codigoMiUnidad !== miUnidad || color !== colorFijo || compacto !== etiquetasCompactas;
     miUnidad = codigoMiUnidad;
     colorFijo = color;
+    compacto = etiquetasCompactas;
     var vivas = {};
     unidades.forEach(function (u) {
       vivas[u.unidadCodigo] = true;
@@ -344,13 +462,16 @@ const HTML = `<!doctype html>
       var m = marcadores[u.unidadCodigo];
       if (m) {
         mover(m, [u.lat, u.lng]);
-        if (cambioMia || !previo || previo.placa !== u.placa || previo.lineaNombre !== u.lineaNombre) m.setIcon(icono(u));
+        if (cambioMia || !previo || previo.placa !== u.placa || previo.lineaNombre !== u.lineaNombre || previo.hacia !== u.hacia) m.setIcon(icono(u));
         if (cambioMia) m.setZIndexOffset(zIndice(u.unidadCodigo));
         m.setPopupContent(detalle(u));
       } else {
-        m = L.marker([u.lat, u.lng], { icon: icono(u), zIndexOffset: zIndice(u.unidadCodigo) }).addTo(mapa);
-        m.bindPopup(detalle(u));
-        m.on('click', function () { avisar({ tipo: 'unidad', codigo: u.unidadCodigo }); });
+        m = L.marker([u.lat, u.lng], { icon: icono(u), title: 'Autobús ' + u.placa, zIndexOffset: zIndice(u.unidadCodigo) }).addTo(mapa);
+        m.bindPopup(detalle(u), { autoPan: !compacto });
+        m.on('click', function (e) {
+          if (eligiendo) elegirPunto(e.latlng);
+          else avisar({ tipo: 'unidad', codigo: u.unidadCodigo });
+        });
         // El "hace cuánto" se calcula al abrir, no cuando llegó el dato.
         m.on('popupopen', function () { m.setPopupContent(detalle(datos[u.unidadCodigo])); });
         marcadores[u.unidadCodigo] = m;
@@ -394,20 +515,26 @@ const HTML = `<!doctype html>
     eligiendo = activo;
     if (pin && pin.dragging) activo ? pin.dragging.enable() : pin.dragging.disable();
   };
-  mapa.on('click', function (e) {
-    if (!eligiendo) return;
-    ponerPin(e.latlng.lat, e.latlng.lng);
-    avisar({ tipo: 'punto', lat: e.latlng.lat, lng: e.latlng.lng });
-  });
+  function elegirPunto(p) {
+    mapa.closePopup();
+    ponerPin(p.lat, p.lng);
+    avisar({ tipo: 'punto', lat: p.lat, lng: p.lng });
+  }
+  mapa.on('click', function (e) { if (eligiendo) elegirPunto(e.latlng); });
   window.punto = function (lat, lng) {
     if (lat === null) { if (pin) { mapa.removeLayer(pin); pin = null; } return; }
     ponerPin(lat, lng);
   };
   window.centrarEnPunto = function () { if (pin) mapa.setView(pin.getLatLng(), 16); };
 
-  window.miUbicacion = function (lat, lng) {
+  window.miUbicacion = function (lat, lng, etiquetar) {
+    if (lat === null) {
+      if (yo) { if (yo._anim) cancelAnimationFrame(yo._anim); mapa.removeLayer(yo); yo = null; }
+      return;
+    }
     if (yo) { mover(yo, [lat, lng]); return; }
     yo = L.marker([lat, lng], { icon: L.divIcon({ className: '', iconSize: [18, 18], html: '<div class="yo"></div>' }), zIndexOffset: 2000, interactive: false }).addTo(mapa);
+    if (etiquetar) yo.bindTooltip('Estás aquí', { permanent: true, direction: 'top', offset: [0, -12] });
   };
   window.centrar = function () { mapa.setView(centro, 14); };
   window.centrarEnMi = function () { if (yo) mapa.setView(yo.getLatLng(), 16); };
