@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lineasMock } from "../mocks/v3/lineas";
-import { dibujoDelTramo, nombresDelTramo } from "./dibujoInicio";
+import { dibujoDelTramo, nombresDelTramo, opcionesDelRecorrido, recorridoComoTexto } from "./dibujoInicio";
 
 test("el fixture 61001/1 conserva sus extremos y las otras líneas conservan sus trazos de tres puntos", () => {
   const linea = lineasMock().find((l) => l.codigo === 3)!;
@@ -16,7 +16,7 @@ test("el fixture 61001/1 conserva sus extremos y las otras líneas conservan sus
   assert.deepEqual(fixture.extremos.map((e) => [e.tipo, e.nombre]), [["salida", "Centro"], ["llegada", "Ejido"]]);
 });
 
-test("sin trazado, toma las paradas fijas que identifican los extremos del tramo", () => {
+test("sin trazado, usa las paradas del mismo recorrido y no infiere extremos de la vuelta", () => {
   const linea = lineasMock().find((l) => l.codigo === 3)!;
   const tramo = linea.tramos[1];
   const { ida, vuelta } = tramo.recorridos;
@@ -24,10 +24,10 @@ test("sin trazado, toma las paradas fijas que identifican los extremos del tramo
   const dibujo = dibujoDelTramo(linea, sinTrazado);
 
   assert.deepEqual(nombresDelTramo(sinTrazado), { origen: "Centro", destino: "La Parroquia" });
-  assert.deepEqual(dibujo.extremos, dibujoDelTramo(linea, tramo).extremos);
+  assert.deepEqual(dibujo.extremos.map((e) => e.tipo), ["salida"]);
   assert.deepEqual(dibujo.trazos, []);
 
-  // Las paradas intermedias no se convierten en terminales.
+  // Las paradas del sentido opuesto no se convierten en terminales.
   sinTrazado.recorridos.vuelta.paradas = [];
   assert.deepEqual(dibujoDelTramo(linea, sinTrazado).extremos.map((e) => e.tipo), ["salida"]);
 });
@@ -45,6 +45,55 @@ test("al explorar un tramo por sentido se encuadran los extremos y las paradas d
     assert.deepEqual(fixture.trazos, []);
     assert.deepEqual(fixture.extremos, dibujo.extremos);
   }
+});
+
+test("presenta el recorrido A → B con los nombres de su sentido, sin deducirlos del sentido opuesto", () => {
+  const linea = lineasMock().find((l) => l.codigo === 3)!;
+  const tramo = linea.tramos[0];
+  const dato = {
+    ...tramo,
+    recorridos: {
+      ida: { ...tramo.recorridos.ida, desde: "A", hasta: "B" },
+      vuelta: { ...tramo.recorridos.vuelta, desde: "C", hasta: "D" },
+    },
+  };
+
+  assert.equal(recorridoComoTexto(dato, "ida"), "A → B");
+  assert.equal(recorridoComoTexto(dato, "vuelta"), "C → D");
+  assert.equal(recorridoComoTexto({
+    ...dato,
+    recorridos: { ...dato.recorridos, vuelta: { ...dato.recorridos.vuelta, hasta: "" } },
+  }, "vuelta"), "Desde C");
+  assert.deepEqual(opcionesDelRecorrido(dato), [
+    { valor: "ida", texto: "A → B" },
+    { valor: "vuelta", texto: "C → D" },
+  ]);
+  const sinHasta = {
+    ...dato,
+    recorridos: { ...dato.recorridos, ida: { ...dato.recorridos.ida, hasta: "" } },
+  };
+  assert.deepEqual(opcionesDelRecorrido(sinHasta), [
+    { valor: "ida", texto: "Destino no especificado" },
+    { valor: "vuelta", texto: "C → D" },
+  ]);
+  assert.deepEqual(opcionesDelRecorrido(null), []);
+});
+
+test("no deduce los extremos ni el trazado de la vuelta a partir de la ida", () => {
+  const linea = lineasMock().find((l) => l.codigo === 3)!;
+  const tramo = linea.tramos[0];
+  const incompleto = {
+    ...tramo,
+    recorridos: {
+      ida: { ...tramo.recorridos.ida, desde: "A", hasta: "B" },
+      vuelta: { ...tramo.recorridos.vuelta, desde: "", hasta: "", trazo: null, paradas: [] },
+    },
+  };
+
+  assert.deepEqual(nombresDelTramo(incompleto, "vuelta"), { origen: "", destino: "" });
+  assert.equal(recorridoComoTexto(incompleto, "vuelta"), "");
+  assert.deepEqual(dibujoDelTramo(linea, incompleto, "vuelta").extremos, []);
+  assert.deepEqual(dibujoDelTramo(linea, incompleto, "vuelta").trazos, []);
 });
 
 test("prefiere las paradas terminales y no usa extremos de otro recorrido si sus terminales son distintas", () => {

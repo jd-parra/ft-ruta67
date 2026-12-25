@@ -9,11 +9,9 @@ import { lineasMock } from "@nucleo/mocks/v3/lineas";
 import { crearSimuladorTramos } from "@nucleo/realtime/simuladorTramos";
 import { claveTramo, conectarSocket, dejarTramos, escucharTramos } from "@nucleo/realtime/socket";
 import type { UbicacionEnVivo } from "@nucleo/mapa/tramoEnVivo";
+import { gpsReciente, SIN_SENAL_MS } from "@nucleo/mapa/tramoEnVivo";
 import type { UnidadEnVivo } from "@nucleo/types/lineas";
 import type { UbicacionUnidad, UnidadMapa } from "@nucleo/types/mapa";
-
-// Igual que el backend: una unidad sin reportar en 5 min deja de estar en ruta.
-const VIGENCIA_MS = 5 * 60_000;
 
 /** Unidades del mapa: GET /mapa/unidades al abrir + «unidad:ubicacion» en tiempo real (sección 11). */
 export function useUnidadesMapa() {
@@ -26,7 +24,7 @@ export function useUnidadesMapa() {
 
   const cargar = useCallback(async () => {
     try {
-      setUnidades(await obtenerUnidadesMapa());
+      setUnidades((await obtenerUnidadesMapa()).filter((u) => gpsReciente(u.actualizadoEn)));
       setError(null);
     } catch (e) {
       setError(mensajeDeError(e, "No se pudieron cargar las unidades"));
@@ -42,6 +40,7 @@ export function useUnidadesMapa() {
       const simulador = crearSimuladorTramos((evento) => {
         if (evento.nombre !== "unidad:ubicacion") return;
         const { unidadCodigo, placa, lineaCodigo, tramoCodigo, sentido, hacia, lat, lng, actualizadoEn } = evento.datos;
+        if (!gpsReciente(actualizadoEn)) return;
         const linea = lineas.find((l) => l.codigo === lineaCodigo);
         if (!linea) return;
         const unidad = { unidadCodigo, placa, lineaCodigo, lineaNombre: linea.nombre, tramoCodigo, sentido, hacia, lat, lng, actualizadoEn };
@@ -64,9 +63,10 @@ export function useUnidadesMapa() {
       let tramos: string[] = [];
       const nombres = new Map<number, string>();
       const actualizar = (unidadCodigo: number, estado: UnidadEnVivo["estado"], unidad: UnidadMapa | null) => {
+        const vigente = unidad && gpsReciente(unidad.actualizadoEn);
         setUnidades((prev) => {
           const otras = (prev ?? []).filter((u) => u.unidadCodigo !== unidadCodigo);
-          return estado === "en_ruta" && unidad ? [...otras, unidad] : otras;
+          return estado === "en_ruta" && unidad && vigente ? [...otras, unidad] : otras;
         });
       };
       const alMoverse = ({ unidadCodigo, lineaCodigo, tramoCodigo, sentido, hacia, estado, placa, lat, lng, actualizadoEn }: UbicacionEnVivo) => {
@@ -111,11 +111,13 @@ export function useUnidadesMapa() {
   }, [token, cargar]));
 
   useEffect(() => {
-    const id = setInterval(() => {
-      setUnidades((prev) => prev?.filter((u) => Date.now() - Date.parse(u.actualizadoEn) < VIGENCIA_MS) ?? prev);
-    }, 30_000);
-    return () => clearInterval(id);
-  }, []);
+    if (!unidades?.length) return;
+    const proximaCaducidad = Math.min(...unidades.map((u) => Date.parse(u.actualizadoEn) + SIN_SENAL_MS));
+    const id = setTimeout(() => {
+      setUnidades((prev) => prev?.filter((u) => gpsReciente(u.actualizadoEn)) ?? prev);
+    }, Math.max(0, proximaCaducidad - Date.now()));
+    return () => clearTimeout(id);
+  }, [unidades]);
 
   return { unidades, error, recargar: cargar };
 }

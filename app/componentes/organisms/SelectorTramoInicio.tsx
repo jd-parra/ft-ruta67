@@ -1,15 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Boton } from "@componentes/atoms/Boton";
-import { Segmentado } from "@componentes/molecules/Segmentado";
 import { AppText } from "@componentes/atoms/AppText";
 import { formatearBs } from "@componentes/formato";
-import { nombresDelTramo, sentidosDelTramo } from "@nucleo/mapa/dibujoInicio";
+import { recorridoComoTexto } from "@nucleo/mapa/dibujoInicio";
+import { estadoUnidad } from "@nucleo/mapa/tramoEnVivo";
+import { obtenerTramoEnVivo } from "@nucleo/api/lineasApi";
 import { colors, radius } from "@nucleo/theme";
 import type { Categoria } from "@nucleo/types/auth";
-import type { Linea, Sentido, Tramo } from "@nucleo/types/lineas";
+import type { Linea, Sentido, Tramo, TramoEnVivo, UnidadEnVivo } from "@nucleo/types/lineas";
 
 /** Un tramo guardado con su línea y su «N en ruta» (null si todavía no se sabe). */
 export interface OpcionGuardada {
@@ -32,16 +33,17 @@ interface Props {
   guardando?: boolean;
   onVerTodos?: () => void;
   sentido?: Sentido;
+  tramoEnVivo?: TramoEnVivo | null;
 }
 
 const precioTexto = (montos: Tramo["precios"], c: Categoria) => (montos[c] === 0 ? "Gratis" : formatearBs(montos[c]));
 
 /** Selector de guardados y catálogo de tramos. */
-export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria, onElegir, onVerMapa, onGuardar, guardando, onVerTodos, sentido }: Props) {
+export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria, onElegir, onVerMapa, onGuardar, guardando, onVerTodos, sentido, tramoEnVivo }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [catalogo, setCatalogo] = useState(false);
-  const [sentidoLista, setSentidoLista] = useState<Sentido>("ida");
   const [mensaje, setMensaje] = useState("");
+  const [expandido, setExpandido] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const mostrandoCatalogo = !guardados || catalogo;
   const libres = lineas.map((l) => ({
@@ -57,10 +59,14 @@ export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria
       categoria={categoria}
       activo={linea?.codigo === l.codigo && tramo?.codigo === t.codigo}
       enRuta={g?.enRuta}
-      sentido={sentidoLista}
-      textoAccion={guardados ? "Usar en Inicio" : "Ver en el mapa"}
-      onPress={() => { onElegir(l, t, sentidoLista); setAbierto(false); }}
-      onVerMapa={onVerMapa ? () => { onVerMapa(l, t, sentidoLista); setAbierto(false); } : undefined}
+      textoElegir={guardados ? "Explorar en Inicio" : "Usar este recorrido"}
+      modalAbierto={abierto}
+      expandido={expandido === `${l.codigo}-${t.codigo}`}
+      sentidoActivo={sentido}
+      tramoEnVivo={tramoEnVivo?.linea.codigo === l.codigo && tramoEnVivo.tramo.codigo === t.codigo ? tramoEnVivo : null}
+      onToggle={() => setExpandido((actual) => actual === `${l.codigo}-${t.codigo}` ? null : `${l.codigo}-${t.codigo}`)}
+      onElegir={(sentidoRuta) => { onElegir(l, t, sentidoRuta); setAbierto(false); }}
+      onVerMapa={onVerMapa ? (sentidoRuta) => { onVerMapa(l, t, sentidoRuta); setAbierto(false); } : undefined}
       guardando={guardando}
       onGuardar={!g && onGuardar ? () => {
         setMensaje("");
@@ -74,9 +80,9 @@ export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria
   return (
     <>
       <Pressable
-        onPress={() => { setCatalogo(false); setMensaje(""); setSentidoLista(sentido ?? "ida"); setAbierto(true); }}
+        onPress={() => { setCatalogo(false); setMensaje(""); setAbierto(true); }}
         accessibilityRole="button"
-        accessibilityLabel={tramo ? `Elegir tramo. ${descripcionDelTramo(tramo, sentido)}. Tarifa ${precioTexto(tramo.precios, categoria)}` : "Explorar por tramo"}
+        accessibilityLabel={tramo ? `Elegir tramo. ${extremosDelTramo(tramo)}. Tarifa ${precioTexto(tramo.precios, categoria)}` : "Explorar por tramo"}
         style={({ pressed }) => [styles.barra, pressed && { opacity: 0.85 }]}
       >
         <Ionicons name="git-branch-outline" size={20} color={colors.primario} />
@@ -124,9 +130,6 @@ export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria
                 onPress={() => { setMensaje(""); setCatalogo(!catalogo); }} />
             )}
             {!!mensaje && <AppText accessibilityLiveRegion="polite">{mensaje}</AppText>}
-            {(mostrandoCatalogo ? libres.length > 0 : !!guardados?.length) && (
-              <Segmentado opciones={sentidosDelTramo} valor={sentidoLista} onChange={setSentidoLista} />
-            )}
             {mostrandoCatalogo ? (
               libres.length ? libres.map(({ linea: l, tramos }) => (
                 <View key={l.id} style={styles.grupo}>
@@ -138,7 +141,9 @@ export function SelectorTramoInicio({ lineas, guardados, linea, tramo, categoria
                 </View>
               )) : <AppText variant="etiqueta">No hay más tramos disponibles.</AppText>
             ) : guardados?.length ? (
-              <View style={styles.grupo}>{guardados.map((g) => fila(g.linea, g.tramo, g))}</View>
+              <View style={styles.grupo}>
+                {guardados.map((g) => fila(g.linea, g.tramo, g))}
+              </View>
             ) : (
               <View style={styles.guardados}>
                 <Ionicons name="star-outline" size={18} color={colors.primarioOscuro} />
@@ -158,34 +163,101 @@ interface PropsFila {
   categoria: Categoria;
   activo: boolean;
   enRuta?: number | null;
-  sentido: Sentido;
-  textoAccion: string;
+  textoElegir: string;
+  modalAbierto: boolean;
+  expandido: boolean;
+  sentidoActivo?: Sentido;
+  tramoEnVivo: TramoEnVivo | null;
+  onToggle: () => void;
+  onElegir: (sentido: Sentido) => void;
   guardando?: boolean;
-  onPress: () => void;
-  onVerMapa?: () => void;
+  onVerMapa?: (sentido: Sentido) => void;
   onGuardar?: () => void;
 }
 
-function FilaTramo({ linea, tramo, categoria, activo, enRuta, sentido, textoAccion, guardando, onPress, onVerMapa, onGuardar }: PropsFila) {
+function FilaTramo({
+  linea, tramo, categoria, activo, enRuta, textoElegir, modalAbierto, expandido, sentidoActivo, tramoEnVivo,
+  onToggle, onElegir, guardando, onVerMapa, onGuardar,
+}: PropsFila) {
+  const [tramoConsultado, setTramoConsultado] = useState<TramoEnVivo | null>(null);
+  const [errorConsulta, setErrorConsulta] = useState<string | null>(null);
+  const extremos = extremosDelTramo(tramo);
+  useEffect(() => {
+    if (!modalAbierto || !expandido || tramoEnVivo) return;
+    let vigente = true;
+    setTramoConsultado(null);
+    setErrorConsulta(null);
+    obtenerTramoEnVivo(linea.codigo, tramo.codigo)
+      .then((vivo) => vigente && setTramoConsultado(vivo))
+      .catch(() => vigente && setErrorConsulta("No se pudo consultar el estado de los autobuses."));
+    return () => { vigente = false; };
+  }, [modalAbierto, expandido, linea.codigo, tramo.codigo, tramoEnVivo]);
+
   return (
     <View style={[styles.ficha, activo && styles.filaActiva]}>
-      <View style={styles.cabLinea}>
+      <Pressable onPress={onToggle} accessibilityRole="button"
+        accessibilityState={{ expanded: expandido, selected: activo }}
+        accessibilityLabel={`${linea.nombre}, tramo ${extremos}, tarifa ${precioTexto(tramo.precios, categoria)}. ${expandido ? "Ocultar" : "Mostrar"} direcciones`}
+        style={styles.tarjetaResumen}>
         <View style={styles.flex}>
-          <AppText variant="etiqueta">{linea.nombre} · {sentido === "ida" ? "Ida" : "Vuelta"}</AppText>
-          <DireccionTramo tramo={tramo} sentido={sentido} />
+          <AppText variant="etiqueta" numberOfLines={1}>{linea.nombre}</AppText>
+          <AppText style={styles.nombreTramo} numberOfLines={2}>{extremos}</AppText>
         </View>
         <View style={styles.tarifa}>
           <AppText style={styles.precio}>{precioTexto(tramo.precios, categoria)}</AppText>
-          {enRuta != null && <AppText variant="etiqueta">{enRuta} en ruta</AppText>}
+          {enRuta != null && <AppText variant="etiqueta">{enRuta} {enRuta === 1 ? "autobús" : "autobuses"} en ruta</AppText>}
         </View>
-      </View>
-      <View style={styles.acciones}>
-        <AccionTramo texto={textoAccion} onPress={onPress} />
-        {onVerMapa && <AccionTramo texto="Ver en el mapa" onPress={onVerMapa} />}
-        {onGuardar && <AccionTramo texto="Guardar tramo" onPress={onGuardar} disabled={guardando} />}
-      </View>
+        <Ionicons name={expandido ? "chevron-up" : "chevron-down"} size={20} color={colors.primarioOscuro} />
+      </Pressable>
+      {expandido && (
+        <View style={styles.direcciones}>
+          {(["ida", "vuelta"] as const).map((sentidoRuta) => {
+            const recorrido = tramo.recorridos[sentidoRuta];
+            const datosVivos = tramoEnVivo ?? tramoConsultado;
+            const unidades = datosVivos?.unidades.filter((u) => u.sentido === sentidoRuta && (u.estado === "en_ruta" || u.estado === "en_parada"));
+            return (
+              <View key={sentidoRuta} style={[styles.direccion, sentidoActivo === sentidoRuta && styles.direccionActiva]}>
+                <View style={styles.filaDireccion}>
+                  <AppText style={styles.tituloDireccion}>{sentidoRuta === "ida" ? "Ida" : "Vuelta"} · {recorridoComoTexto(tramo, sentidoRuta) || "Extremos sin definir"}</AppText>
+                </View>
+                <AppText variant="etiqueta">{estadoDireccion(unidades, datosVivos ? null : errorConsulta)}</AppText>
+                {unidades?.length ? (
+                  <View style={styles.autobuses}>
+                    {unidades.map((unidad) => (
+                      <EstadoAutobus key={unidad.unidadCodigo} unidad={unidad} />
+                    ))}
+                  </View>
+                ) : null}
+                <View style={styles.acciones}>
+                  <AccionTramo texto={textoElegir} onPress={() => onElegir(sentidoRuta)} />
+                  {onVerMapa && <AccionTramo texto="Ver en el mapa" onPress={() => onVerMapa(sentidoRuta)} />}
+                  {onGuardar && sentidoRuta === "ida" && <AccionTramo texto="Guardar tramo" onPress={onGuardar} disabled={guardando} />}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
+}
+
+function EstadoAutobus({ unidad }: { unidad: UnidadEnVivo }) {
+  const estado = estadoUnidad(unidad);
+  return (
+    <AppText style={styles.autobus}>
+      Bus {unidad.unidadCodigo} · {estado.texto}{estado.sinSenal ? " · sin señal" : ""}
+    </AppText>
+  );
+}
+
+function estadoDireccion(unidades: UnidadEnVivo[] | undefined, error: string | null) {
+  if (error) return error;
+  if (!unidades) return "Consultando autobuses…";
+  if (unidades.length === 0) return "0 autobuses activos en esta dirección";
+  const enRuta = unidades.filter((u) => u.estado === "en_ruta").length;
+  const enParada = unidades.length - enRuta;
+  return `${unidades.length} ${unidades.length === 1 ? "autobús activo" : "autobuses activos"} · ${enRuta} en ruta, ${enParada} en parada`;
 }
 
 function AccionTramo({ texto, onPress, disabled }: { texto: string; onPress: () => void; disabled?: boolean }) {
@@ -197,24 +269,23 @@ function AccionTramo({ texto, onPress, disabled }: { texto: string; onPress: () 
   );
 }
 
-function descripcionDelTramo(tramo: Tramo, sentido?: Sentido) {
-  const { origen, destino } = nombresDelTramo(tramo, sentido);
-  return [origen && `Desde ${origen}`, destino && `Hacia ${destino}`].filter(Boolean).join("\n") || tramo.nombre;
+function extremosDelTramo(tramo: Tramo) {
+  const desde = tramo.recorridos.ida.desde.trim() || tramo.recorridos.vuelta.hasta.trim();
+  const hasta = tramo.recorridos.ida.hasta.trim() || tramo.recorridos.vuelta.desde.trim();
+  return desde && hasta ? `${desde} ⇄ ${hasta}` : recorridoComoTexto(tramo, "ida") || tramo.nombre;
 }
 
 function DireccionTramo({ tramo, sentido }: { tramo: Tramo; sentido?: Sentido }) {
-  const { origen, destino } = nombresDelTramo(tramo, sentido);
+  const recorrido = recorridoComoTexto(tramo, sentido);
   return (
     <View>
-      {origen && <AppText style={styles.nombreTramo} numberOfLines={1}>Desde {origen}</AppText>}
-      {destino && <AppText style={styles.nombreTramo} numberOfLines={1}>Hacia {destino}</AppText>}
-      {!origen && !destino && <AppText style={styles.nombreTramo} numberOfLines={1}>{tramo.nombre}</AppText>}
+      <AppText style={styles.nombreTramo} numberOfLines={1}>{recorrido || tramo.nombre}</AppText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   barra: {
     flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.primarioClaro,
     borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
@@ -233,6 +304,14 @@ const styles = StyleSheet.create({
   seccion: { marginTop: 4, letterSpacing: 0.5 },
   grupo: { gap: 6 },
   cabLinea: { flexDirection: "row", alignItems: "center", gap: 8 },
+  tarjetaResumen: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 8 },
+  direcciones: { gap: 6 },
+  direccion: { gap: 6, padding: 8, borderTopWidth: 1, borderTopColor: colors.borde },
+  direccionActiva: { backgroundColor: colors.primarioClaro, borderRadius: radius.sm },
+  filaDireccion: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  tituloDireccion: { fontWeight: "600", flexShrink: 1 },
+  autobuses: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  autobus: { color: colors.primarioOscuro, backgroundColor: colors.blanco, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12 },
   nombreLinea: { fontWeight: "700", color: colors.primarioOscuro },
   fila: {
     flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.blanco,

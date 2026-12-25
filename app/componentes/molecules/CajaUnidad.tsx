@@ -39,7 +39,6 @@ export function CajaUnidad({ unidad, ahora, resaltada, onPress }: Props) {
       <View style={styles.flex}>
         <View style={styles.fila}>
           <AppText style={styles.placa}>{unidad.placa}</AppText>
-          {unidad.sentido && <AppText style={styles.hacia}>{unidad.sentido === "ida" ? "Ida" : "Vuelta"}</AppText>}
           {unidad.hacia && <AppText style={styles.hacia} numberOfLines={1}>Hacia {unidad.hacia}</AppText>}
         </View>
         <View style={styles.fila}>

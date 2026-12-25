@@ -24,6 +24,12 @@ export type EventoTramo =
 /** Igual que el backend (§5.1): sin ubicación en 5 min, la unidad sale «sin señal». */
 export const SIN_SENAL_MS = 5 * 60_000;
 
+export function gpsReciente(actualizadoEn: string, ahora = Date.now()) {
+  const timestamp = Date.parse(actualizadoEn);
+  const edad = ahora - timestamp;
+  return Number.isFinite(timestamp) && edad >= 0 && edad < SIN_SENAL_MS;
+}
+
 export const claveDe = (lineaCodigo: number, tramoCodigo: number) => `${lineaCodigo}-${tramoCodigo}`;
 
 const ORDEN_ESTADO: Record<EstadoServicio, number> = { en_ruta: 0, en_parada: 1, fuera_de_servicio: 2, fin_de_jornada: 3 };

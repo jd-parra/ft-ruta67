@@ -62,6 +62,8 @@ export interface TrazoRuta {
   trazo: [number, number][];
   /** Color del tramo (v3: lo manda el backend). Por defecto, el morado de la marca. */
   color?: string;
+  /** Apariencia contextual o destacada del recorrido en el mapa de pasajeros. */
+  enfasis?: "contexto" | "seleccionada";
   /** La vuelta se dibuja punteada y más oscura, para distinguirla de la ida. Sin sentido = ida. */
   sentido?: Sentido;
   /** "Ejido" → el popup dice "hacia Ejido". */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "@componentes/atoms/AppText";
 import { Boton } from "@componentes/atoms/Boton";
 import { Tarjeta } from "@componentes/atoms/Tarjeta";
@@ -13,7 +14,7 @@ import { useUnidadesMapa } from "@hooks/useUnidadesMapa";
 import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
 import { USE_MOCKS } from "@nucleo/config";
-import { dibujoDelTramo, sentidosDelTramo } from "@nucleo/mapa/dibujoInicio";
+import { dibujoDelTramo, opcionesDelRecorrido } from "@nucleo/mapa/dibujoInicio";
 import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
 import type { PasajeroNav, PasajeroTabsParams } from "@nucleo/navigation/types";
 import { colors } from "@nucleo/theme";
@@ -62,6 +63,12 @@ function MapaPasajero() {
     if (tramo) return dibujoDelTramo(linea, tramo, sentido);
     return { trazos: trazosDeRed, paradas: [], extremos: [] };
   }, [linea, tramo, sentido, trazosDeRed]);
+  const trazosMapa = useMemo(
+    () => (tramo
+      ? dibujo.trazos.map((t) => ({ ...t, enfasis: "seleccionada" as const }))
+      : trazosDeRed.map((t) => ({ ...t, enfasis: "contexto" as const }))),
+    [trazosDeRed, tramo, dibujo],
+  );
   const visibles = useMemo(() => (unidades ?? [])
     .filter((u) => !seleccion || (u.lineaCodigo === seleccion.lineaCodigo && u.tramoCodigo === seleccion.tramoCodigo))
     .map((u) => ({
@@ -102,14 +109,16 @@ function MapaPasajero() {
               sentido={sentido}
             />
             {tramo && (
-              <Segmentado opciones={sentidosDelTramo} valor={sentido}
+              <Segmentado opciones={opcionesDelRecorrido(tramo)} valor={sentido}
                 onChange={(s) => { setSentido(s); setResaltada(null); }} />
             )}
+            <AppText variant="etiqueta">La selección solo explora el mapa; el trayecto asignado lo define el chofer.</AppText>
             {errorLineas && <Boton titulo="Reintentar carga de tramos" secundario onPress={() => setIntento((n) => n + 1)} />}
             {error && <Boton titulo="Actualizar autobuses" secundario onPress={() => void recargar()} />}
           </Tarjeta>
         <MapaConUbicacion
           {...dibujo}
+          trazos={trazosMapa}
           extremos={tramo ? dibujo.extremos : undefined}
           enfoque={`${linea?.codigo}-${tramo?.codigo}-${sentido}`}
           unidades={visibles}
@@ -117,11 +126,39 @@ function MapaPasajero() {
           onTocarUnidad={tocarUnidad}
           colorUnidades={colors.primario}
           encuadrarSeleccion
+          controlesMapa={<LeyendaMapa />}
         />
-        <Boton titulo="Elegir destino en el mapa" icono="location-outline"
+        <Boton titulo="Explorar destino en el mapa" icono="location-outline"
           onPress={() => navigation.navigate("Destino", { elegirEnMapa: { vez: Date.now() } })} />
       </View>
     </SafeAreaView>
+  );
+}
+
+function LeyendaMapa() {
+  return (
+    <View
+      accessible
+      accessibilityLabel="Leyenda del mapa: trayecto seleccionado, parada, autobús y tu ubicación."
+      style={styles.leyenda}
+    >
+      <View style={styles.itemLeyenda}>
+        <View style={styles.simboloLinea} />
+        <AppText style={styles.textoLeyenda}>Trayecto seleccionado</AppText>
+      </View>
+      <View style={styles.itemLeyenda}>
+        <View style={styles.simboloParada} />
+        <AppText style={styles.textoLeyenda}>Parada</AppText>
+      </View>
+      <View style={styles.itemLeyenda}>
+        <View style={styles.simboloBus}><Ionicons name="bus" size={12} color={colors.blanco} /></View>
+        <AppText style={styles.textoLeyenda}>Autobús</AppText>
+      </View>
+      <View style={styles.itemLeyenda}>
+        <View style={styles.simboloUbicacion} />
+        <AppText style={styles.textoLeyenda}>Ubicación</AppText>
+      </View>
+    </View>
   );
 }
 
@@ -131,4 +168,20 @@ const styles = StyleSheet.create({
   panel: { padding: 8, gap: 4 },
   fila: { flexDirection: "row", alignItems: "center", gap: 8 },
   flex: { flex: 1 },
+  leyenda: {
+    maxWidth: 210, flexDirection: "row", flexWrap: "wrap", alignItems: "center",
+    gap: 8, padding: 8, borderRadius: 12, backgroundColor: colors.blanco,
+  },
+  itemLeyenda: { flexDirection: "row", alignItems: "center", gap: 4 },
+  textoLeyenda: { color: colors.texto, fontSize: 11, fontWeight: "600" },
+  simboloLinea: { width: 18, height: 0, borderTopWidth: 2, borderStyle: "dashed", borderColor: colors.primario },
+  simboloParada: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: colors.primario },
+  simboloBus: {
+    width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.primario,
+  },
+  simboloUbicacion: {
+    width: 12, height: 12, borderRadius: 6, borderWidth: 3,
+    borderColor: colors.blanco, backgroundColor: "#2563EB",
+  },
 });

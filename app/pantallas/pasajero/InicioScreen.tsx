@@ -12,7 +12,6 @@ import { EstadoCargando, EstadoVacio } from "@componentes/molecules/EstadoVacio"
 import { Segmentado } from "@componentes/molecules/Segmentado";
 import { mapaDisponible } from "@componentes/organisms/MapaUnidades";
 import { SelectorTramoInicio, type OpcionGuardada } from "@componentes/organisms/SelectorTramoInicio";
-import { Chip } from "@componentes/atoms/Chip";
 import { MapaConUbicacion } from "@componentes/organisms/MapaConUbicacion";
 import { useTramoEnVivo, type TramoElegido } from "@hooks/useTramoEnVivo";
 import { useTramosGuardados } from "@hooks/useTramosGuardados";
@@ -21,7 +20,7 @@ import { obtenerLineas } from "@nucleo/api/lineasApi";
 import { useAuth } from "@nucleo/auth/AuthContext";
 import { USE_MOCKS } from "@nucleo/config";
 import type { PasajeroNav, PasajeroTabsParams } from "@nucleo/navigation/types";
-import { dibujoDelTramo, sentidosDelTramo } from "@nucleo/mapa/dibujoInicio";
+import { dibujoDelTramo, opcionesDelRecorrido } from "@nucleo/mapa/dibujoInicio";
 import { sinSenal } from "@nucleo/mapa/tramoEnVivo";
 import { claveGuardado, estaGuardado, guardadosConTramo } from "@nucleo/mapa/tramosGuardados";
 import { aplicarParadasMock } from "@nucleo/mocks/v3/chofer";
@@ -137,7 +136,9 @@ export function InicioScreen() {
   };
 
   const clave = elegido ? `${elegido.lineaCodigo}-${elegido.tramoCodigo}-${sentido}` : "ninguno";
-  const enRuta = vivo ? `${vivo.enRuta} en ruta` : cargando ? "Buscando autobuses…" : "";
+  const enRuta = vivo
+    ? `${vivo.enRuta} ${vivo.enRuta === 1 ? "autobús" : "autobuses"} en ruta · ${vivo.enParada} en parada`
+    : cargando ? "Actualizando actividad en vivo…" : "";
   const mostrandoMapa = mapaDisponible && vista === "mapa";
 
   return (
@@ -159,6 +160,7 @@ export function InicioScreen() {
               <View style={styles.flex}>
                 <SelectorTramoInicio lineas={lineas} guardados={opcionesGuardadas} linea={linea} tramo={tramo}
                   categoria={categoria} onElegir={elegir} sentido={sentido}
+                  tramoEnVivo={vivo}
                   guardando={guardando || !guardados}
                   onGuardar={(l, t) => alternar(l.codigo, t.codigo)}
                   onVerMapa={mapaDisponible ? (l, t, s) => navigation.navigate("Mapa", {
@@ -203,7 +205,7 @@ export function InicioScreen() {
                 >
                   <MapaConUbicacion
                     unidades={unidadesMapa}
-                    trazos={trazos}
+                    trazos={trazos.map((t) => ({ ...t, enfasis: "seleccionada" as const }))}
                     paradas={paradas}
                     extremos={extremos}
                     enfoque={clave}
@@ -213,8 +215,8 @@ export function InicioScreen() {
                     encuadrarSeleccion
                     controlesMapa={tramo && (
                       <View style={styles.filaVista}>
-                        {sentidosDelTramo.map(({ valor, texto }) => (
-                          <Chip key={valor} activo={sentido === valor} texto={texto}
+                        {opcionesDelRecorrido(tramo).map(({ valor, texto }) => (
+                          <ChipDireccion key={valor} activo={sentido === valor} texto={texto}
                             onPress={() => { setSentido(valor); setResaltada(null); }} />
                         ))}
                       </View>
@@ -239,6 +241,21 @@ export function InicioScreen() {
         </>
       )}
     </SafeAreaView>
+  );
+}
+
+function ChipDireccion({ activo, texto, onPress }: { activo: boolean; texto: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: activo }}
+      style={[styles.chipDireccion, activo && styles.chipDireccionActivo]}
+    >
+      <AppText numberOfLines={1} adjustsFontSizeToFit style={[styles.textoDireccion, activo && styles.textoDireccionActivo]}>
+        {texto}
+      </AppText>
+    </Pressable>
   );
 }
 
@@ -303,13 +320,20 @@ function unidadesParaMapa(vivo: TramoEnVivo, ahora: number): UnidadMapa[] {
 
 const styles = StyleSheet.create({
   raiz: { flex: 1, backgroundColor: colors.fondo },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   encabezado: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 6 },
   redondo: { padding: 8, borderRadius: radius.pill, backgroundColor: colors.primarioClaro },
   estrella: { padding: 11 },
   controles: { marginHorizontal: 12, padding: 8, gap: 6, marginBottom: 8 },
   filaSelector: { flexDirection: "row", alignItems: "center", gap: 6 },
-  filaVista: { flexDirection: "row", alignItems: "center", gap: 6 },
+  filaVista: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6, maxWidth: "70%", minWidth: 0 },
+  chipDireccion: {
+    maxWidth: "100%", minWidth: 0, minHeight: 40, flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.primarioClaro,
+  },
+  chipDireccionActivo: { backgroundColor: colors.primario },
+  textoDireccion: { flexShrink: 1, fontSize: 12, fontWeight: "700", color: colors.primarioOscuro },
+  textoDireccionActivo: { color: colors.blanco },
   pestanas: { marginHorizontal: 12, marginBottom: 8 },
   enRuta: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 },
   cuerpo: { flex: 1, paddingHorizontal: 12, paddingBottom: 8 },

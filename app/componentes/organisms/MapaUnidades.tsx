@@ -91,7 +91,7 @@ export function MapaUnidades({
 
   useEffect(() => {
     if (!listo) return;
-    const ajustar = !enfocarTramo && enfoque !== enfoqueAplicado.current;
+    const ajustar = !enfocarTramo && !encuadrarSeleccion && enfoque !== enfoqueAplicado.current;
     enfoqueAplicado.current = enfoque;
     js(`window.actualizar(${JSON.stringify(unidades)}, ${ajustar}, ${JSON.stringify(miUnidad)}, ${JSON.stringify(colorUnidades ?? null)}, ${encuadrarSeleccion})`);
   }, [listo, unidades, enfoque, miUnidad, colorUnidades, enfocarTramo, encuadrarSeleccion]);
@@ -106,18 +106,17 @@ export function MapaUnidades({
   const enfoqueTrazos = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!listo) return;
-    const ajustar = !enfocarTramo && enfoque !== enfoqueTrazos.current && unidades.length === 0;
+    const ajustar = !enfocarTramo && enfoque !== enfoqueTrazos.current && (unidades.length === 0 || encuadrarSeleccion);
     enfoqueTrazos.current = enfoque;
     const lista = trazos.map((t) => ({
       trazo: t.trazo,
-      color: t.color ?? COLOR_TRAZO,
-      vuelta: t.sentido === "vuelta",
+      enfasis: t.enfasis ?? null,
       titulo: t.lineaNombre,
       detalle: t.tramoNombre + (t.hacia ? ` · hacia ${t.hacia}` : ""),
       precio: formatearBs(t.tarifa),
     }));
     js(`window.trazos(${JSON.stringify(lista)}, ${ajustar})`);
-  }, [listo, trazos, enfoque, unidades.length, enfocarTramo]);
+  }, [listo, trazos, enfoque, unidades.length, enfocarTramo, encuadrarSeleccion]);
 
   useEffect(() => {
     if (!listo) return;
@@ -158,7 +157,7 @@ export function MapaUnidades({
 
     const puntos = [
       ...(destinoMarcado ? [[destinoMarcado.lat, destinoMarcado.lng]] : []),
-      ...trazos.flatMap((t) => t.trazo),
+      ...trazos.filter((t) => !encuadrarSeleccion || t.enfasis !== "contexto").flatMap((t) => t.trazo),
       ...(extremos ?? []).map((p) => [p.lat, p.lng]),
       ...paradas.map((p) => [p.lat, p.lng]),
       ...(paradaDescenso ? [[paradaDescenso.lat, paradaDescenso.lng]] : []),
@@ -235,9 +234,6 @@ function BotonMapa({ icono, etiqueta, onPress }: { icono: keyof typeof Ionicons.
     </Pressable>
   );
 }
-
-// Morado de la marca para los recorridos sin color propio (mismo que el panel).
-const COLOR_TRAZO = colors.primario;
 
 // Unidad tocada: tono oscuro de la marca.
 const COLOR_RESALTADO = colors.primarioOscuro;
@@ -318,22 +314,19 @@ const HTML = `<!doctype html>
     });
   };
 
-  // Oscurece un color #RRGGBB (la vuelta va más oscura que la ida).
-  function oscurecer(hex, k) {
-    var n = parseInt(hex.slice(1), 16);
-    var c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { return Math.round(v * (1 - k)); });
-    return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
-  }
-
-  // Recorridos: la ida continua; la vuelta, si es distinta, punteada y más oscura.
+  // La selección siempre usa el mismo acento punteado; los demás recorridos son neutros.
   var capaTrazos = L.layerGroup().addTo(mapa);
   window.trazos = function (lista, ajustar) {
     capaTrazos.clearLayers();
     var puntos = [];
     lista.forEach(function (t) {
-      var estilo = t.vuelta
-        ? { color: oscurecer(t.color, 0.35), weight: 5, opacity: 0.9, dashArray: '10 8' }
-        : { color: t.color, weight: 6, opacity: 0.8 };
+      var seleccionada = t.enfasis === 'seleccionada';
+      var estilo = seleccionada
+        ? { color: '${colors.primario}', weight: 6, opacity: 1, dashArray: '8 7' }
+        : { color: '#94A3B8', weight: 3, opacity: 0.55 };
+      if (t.enfasis === 'seleccionada') {
+        L.polyline(t.trazo, { color: '#fff', weight: 10, opacity: 0.95, dashArray: '8 7' }).addTo(capaTrazos);
+      }
       var linea = L.polyline(t.trazo, estilo).addTo(capaTrazos);
       linea.bindPopup('<b>' + esc(t.titulo) + '</b><br>' + esc(t.detalle) +
         '<br><span class="suave">Pasaje ' + esc(t.precio) + '</span>');
@@ -426,7 +419,6 @@ const HTML = `<!doctype html>
   function detalle(u) {
     return '<b>' + esc(u.placa) + '</b><br>' + esc(u.lineaNombre) +
            (u.tramoNombre ? '<br>' + esc(u.tramoNombre) : '') +
-           (u.sentido ? '<br>' + (u.sentido === 'ida' ? 'Ida' : 'Vuelta') : '') +
            (u.hacia ? '<br>Hacia ' + esc(u.hacia) : '') +
            (u.estadoTexto ? '<br>' + esc(u.estadoTexto) : '') +
            '<br><span class="suave">Unidad ' + u.unidadCodigo + ' · ' + haceCuanto(u.actualizadoEn) + '</span>';

@@ -3,7 +3,7 @@
 > **Estado: aprobado por el equipo (2026-12-03).** Los cambios se avisan antes de tocar código. Reemplaza por completo a `CONTRATO.md` (v2): los boletos firmados, el saldo y el cobro por NFC/QR **se desactivan y quedan ocultos, sin borrarse** (§3.1). Las tarifas por gaceta se quedan igual.
 > Ciudad piloto: Mérida, Venezuela.
 > **Cambio 2026-12-07:** el **recolector se queda** en el v3: va en su unidad fija (opcional) y ve el turno de esa unidad; lo que hace con los pagos móviles queda **pendiente** hasta que se defina el pago móvil (§10) (§1, §8.5).
-> **Estado de implementación (2026-12-18):** el backend v3 está implementado en `bk-ruta67/feat/ruta67_v3` (`1f0400b`, 228 pruebas), pero aún no está desplegado; la app tiene las etapas 1-6 implementadas con mocks (typecheck verde, 67/67 pruebas). Falta integrar la app con la API real y completar las validaciones de dispositivo, además de resolver las etapas 7 y 8; el detalle está en `PLAN_V3.md` §Estado.
+> **Estado de implementación (2026-12-24):** el backend v3 de pruebas (`bk-ruta67/feat/ruta67_v3`, `9df88cd`) está desplegado en Render con PostgreSQL de pruebas en Supabase. La app tiene las etapas 1–6 implementadas y está en validación de integración en Android. Los ajustes de Inicio, Mis tramos, Mapa y ¿A dónde vas? de las etapas 3, 5 y 6 están publicados en `ft-ruta67/josevivass/ruta67-v3-integracion` (`a6e70fb`, typecheck y 114 pruebas). Quedan la revisión final en dispositivo, la validación del turno y la ubicación en segundo plano, y la incorporación de estos ajustes a `feat/ruta67_v3`. Las etapas 7 y 8 siguen pendientes. Seguimiento en `jd-parra/ft-ruta67`, `docs/PLAN_V3.md`.
 >
 > **Cambio 2026-12-07:** el teléfono deja de ser obligatorio en el onboarding. Se entra solo con el correo de Google y el teléfono se pide antes del primer pago móvil (§7.2, §16).
 
@@ -510,13 +510,13 @@ El pasajero se suscribe a los tramos que está mirando con `tramo:escuchar { tra
 1. **Entrar:** un botón grande "Continuar con Google".
 2. **Onboarding paso a paso** (§7.2): una pantalla por paso, con el para qué y "Ahora no" en los opcionales.
 3. **Inicio = mapa interactivo de tramos:**
-   - Arriba, un **selector de tramos**: los guardados primero y luego "Todos los tramos" (agrupados por línea, con su precio).
+   - Arriba, **Mis tramos** muestra primero los guardados. **Buscar más tramos** abre el catálogo por línea y precio, con opciones para ver el recorrido, usarlo en Inicio o guardarlo.
    - Al elegir un tramo, el **mapa** dibuja su recorrido (ida y vuelta, si son distintas) y sus paradas (las provisionales con otro estilo), y muestra **"3 en ruta"**.
-   - **Tu ubicación** siempre visible.
-   - Un selector **Mapa / Cajas**. En Cajas, una tarjeta por autobús: número, placa, hacia dónde va, estado ("sale en 10 min", "ya no sale hoy") y "sin señal" si aplica.
+   - **Estás aquí** aparece cuando hay ubicación disponible. **Mi ubicación** permite centrar el mapa.
+   - Las pestañas **Mapa / Autobuses** alternan el mapa y las tarjetas de unidades. **Ida / Vuelta** es un control separado. Cada tarjeta indica número, placa, sentido, estado y si la unidad está sin señal.
    - **Al tocar un autobús** (en una caja o en el mapa), el mapa lo centra y lo pinta con un **color distinto** a los demás.
    - Botón para guardar el tramo (⭐).
-4. **¿A dónde vas?:** buscador de direcciones o pin en el mapa → tramos y autobuses que van hacia allá, con dónde bajarse y el precio (§9).
+4. **¿A dónde vas?:** busca por dirección o pin y muestra tramos, dónde bajarse, precio y autobuses disponibles (§9). Si la consulta con origen queda vacía, consulta también sin origen y muestra las opciones cerca del destino con la conexión desde el origen por confirmar. En el mapa distingue salida y llegada del tramo, bajada y destino. La pestaña **Mapa** permite explorar líneas, tramos y paradas, y abre el mismo selector de destino.
 5. **Precios:** lista de líneas y tramos con sus precios según su categoría, y aviso si viene un aumento.
 6. **Pagar** (desde un autobús): monto, datos de pago móvil de esa buseta y reportar la referencia. Mis pagos.
 7. **Perfil:** teléfono, categoría, ubicación, tramos guardados y cerrar sesión.
@@ -599,7 +599,7 @@ Las migraciones del v3 son **aditivas**: no borran tablas ni columnas del v2, pa
 - ✅ Las caras: pasajero, chofer y recolector (app) y administrador de línea (panel). La central da de alta líneas y admins y carga la gaceta.
 - ✅ Cada chofer tiene **una unidad fija**, asignada por el admin de la línea. Al empezar el turno elige el tramo y el sentido, puede cambiar de tramo si hay un imprevisto, y termina con "Fuera de servicio".
 - ✅ El admin de la línea da permisos a cada chofer: **"terminé por hoy"** y **editar paradas fijas**. Las **paradas provisionales** las pone cualquier chofer en turno, sin permiso, y se vencen solas.
-- ✅ Inicio = selector de tramos + mapa con el recorrido, cuántos en ruta, vista en cajas, el autobús elegido resaltado y tu ubicación.
+- ✅ Inicio muestra Mis tramos, la ubicación del pasajero, el recorrido y las unidades en Mapa o Autobuses (§13).
 - ✅ "¿A dónde vas?": dirección o pin → autobuses que van hacia allá, o los más cercanos.
 - ✅ Mapa: Leaflet con el mapa de **OpenStreetMap** (lo que ya usa la app). Búsqueda de direcciones: Nominatim (OpenStreetMap), consultado desde el backend con caché.
 - ✅ Teselas de OpenStreetMap para el desarrollo y las pruebas.

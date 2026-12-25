@@ -3,7 +3,7 @@ import test from "node:test";
 import { lineasMock, tarifasMock, tramoEnVivoMock, unidadesEnVivoMock } from "../mocks/v3/lineas";
 import { crearSimuladorTramos, type EventoTramoSimulado } from "../realtime/simuladorTramos";
 import {
-  aplicarEvento, claveDeEvento, crearSuscripcionTramo, estadoUnidad, precioConTabulador, type EventoTramo,
+  aplicarEvento, claveDeEvento, crearSuscripcionTramo, estadoUnidad, gpsReciente, precioConTabulador, type EventoTramo,
 } from "./tramoEnVivo";
 
 const ahora = Date.parse("2026-12-05T12:00:00Z");
@@ -92,6 +92,15 @@ test("las cajas muestran los cuatro estados y «sin señal»", () => {
   assert.equal(estadoUnidad(vivo.unidades[2], ahora + 11 * 60_000).texto, "Saliendo");
   // Una ubicación de hace más de 5 min también es «sin señal».
   assert.equal(estadoUnidad(vivo.unidades[0], ahora + 6 * 60_000).sinSenal, true);
+});
+
+test("un autobús solo tiene GPS reciente si la marca temporal es válida y tiene menos de cinco minutos", () => {
+  const marca = new Date(ahora).toISOString();
+  assert.equal(gpsReciente(marca, ahora), true);
+  assert.equal(gpsReciente(new Date(ahora - 5 * 60_000 + 1).toISOString(), ahora), true);
+  assert.equal(gpsReciente(new Date(ahora - 5 * 60_000).toISOString(), ahora), false);
+  assert.equal(gpsReciente(new Date(ahora + 1).toISOString(), ahora), false);
+  assert.equal(gpsReciente("no-es-fecha", ahora), false);
 });
 
 test("precio con el tabulador próximo, por categoría", () => {

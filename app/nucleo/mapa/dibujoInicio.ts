@@ -6,17 +6,33 @@ export interface ExtremoRuta extends Punto {
   nombre: string;
 }
 
-export const sentidosDelTramo = [{ valor: "ida", texto: "Ida" }, { valor: "vuelta", texto: "Vuelta" }] satisfies { valor: Sentido; texto: string }[];
+const sentidos: Sentido[] = ["ida", "vuelta"];
+
+export function recorridoComoTexto(tramo: Tramo, sentido: Sentido = "ida") {
+  const recorrido = tramo.recorridos[sentido];
+  const desde = recorrido.desde.trim();
+  const hasta = recorrido.hasta.trim();
+  if (desde && hasta) return `${desde} → ${hasta}`;
+  if (hasta) return `Hacia ${hasta}`;
+  return desde ? `Desde ${desde}` : "";
+}
+
+export function opcionesDelRecorrido(tramo: Tramo | null) {
+  if (!tramo) return [];
+  return sentidos.map((valor) => {
+    const destino = tramo.recorridos[valor].hasta.trim();
+    return {
+      valor,
+      texto: destino ? recorridoComoTexto(tramo, valor) : "Destino no especificado",
+    };
+  });
+}
 
 export function nombresDelTramo(tramo: Tramo, sentido: Sentido = "ida") {
-  const { ida, vuelta } = tramo.recorridos;
-  const nombres = {
-    origen: ida.desde?.trim() || vuelta.hasta?.trim() || "",
-    destino: ida.hasta?.trim() || vuelta.desde?.trim() || "",
-  };
-  return sentido === "ida" ? nombres : {
-    origen: vuelta.desde?.trim() || nombres.destino,
-    destino: vuelta.hasta?.trim() || nombres.origen,
+  const recorrido = tramo.recorridos[sentido];
+  return {
+    origen: recorrido.desde?.trim() || "",
+    destino: recorrido.hasta?.trim() || "",
   };
 }
 
@@ -35,15 +51,13 @@ export function dibujoDelTramo(linea: Linea | null, tramo: Tramo | null, sentido
   if (!linea || !tramo) return { extremos, trazos, paradas };
 
   const { ida, vuelta } = tramo.recorridos;
-  const { origen, destino } = nombresDelTramo(tramo, sentido);
+  const { origen, destino } = nombresDelTramo(tramo, sentido ?? "ida");
   const actual = sentido === "vuelta" ? vuelta : ida;
-  const opuesto = sentido === "vuelta" ? ida : vuelta;
 
   // El fixture de integración 61001/1 tiene coordenadas esquemáticas.
   // Sirven para localizar sus extremos. Retirar esta excepción cuando se cargue su recorrido real.
   const esFixture = esTrazoEsquematico(linea.codigo, tramo.codigo);
-  const recorridoComun = ida.trazo && ida.trazo.length > 1 ? ida : vuelta;
-  const recorridos = tramo.vueltaIgualIda ? [recorridoComun] : sentido ? [actual] : [ida, vuelta];
+  const recorridos = sentido ? [actual] : tramo.vueltaIgualIda ? [ida] : [ida, vuelta];
   for (const r of recorridos) {
     if (!esFixture && r.trazo && r.trazo.length > 1) {
       trazos.push({
@@ -54,19 +68,14 @@ export function dibujoDelTramo(linea: Linea | null, tramo: Tramo | null, sentido
     }
   }
 
-  const coincide = (a: string, b: string) => a.trim().length > 0 && a.trim().toLowerCase() === b.trim().toLowerCase();
-  const salida = puntoDeParada(origen, actual) ?? actual.trazo?.[0] ?? puntoDeParada(origen, opuesto) ??
-    ((tramo.vueltaIgualIda || coincide(origen, opuesto.hasta)) && opuesto.trazo && opuesto.trazo.length > 1 ? opuesto.trazo.at(-1) : undefined);
-  const llegada = puntoDeParada(destino, actual) ?? (actual.trazo && actual.trazo.length > 1 ? actual.trazo.at(-1) : undefined) ??
-    puntoDeParada(destino, opuesto) ?? (tramo.vueltaIgualIda || coincide(destino, opuesto.desde) ? opuesto.trazo?.[0] : undefined);
-  if (salida) extremos.push({ tipo: "salida", nombre: origen, lat: salida[0], lng: salida[1] });
-  if (llegada) extremos.push({ tipo: "llegada", nombre: destino, lat: llegada[0], lng: llegada[1] });
+  const salida = puntoDeParada(origen, actual) ?? actual.trazo?.[0];
+  const llegada = puntoDeParada(destino, actual) ?? (actual.trazo && actual.trazo.length > 1 ? actual.trazo.at(-1) : undefined);
+  if (origen && salida) extremos.push({ tipo: "salida", nombre: origen, lat: salida[0], lng: salida[1] });
+  if (destino && llegada) extremos.push({ tipo: "llegada", nombre: destino, lat: llegada[0], lng: llegada[1] });
 
   const deVuelta = tramo.vueltaIgualIda ? vuelta.paradas.filter((p) => p.tipo === "provisional" || p.suspendida) : vuelta.paradas;
   const vistas = new Set<string>();
-  const paradasDelSentido = sentido && tramo.vueltaIgualIda && !actual.paradas.some((p) => p.tipo === "fija")
-    ? [...actual.paradas, ...opuesto.paradas.filter((p) => p.tipo === "fija" && !p.suspendida)]
-    : actual.paradas;
+  const paradasDelSentido = actual.paradas;
   for (const parada of sentido ? paradasDelSentido : [...ida.paradas, ...deVuelta]) {
     if (!vistas.has(parada.id)) paradas.push(parada);
     vistas.add(parada.id);
